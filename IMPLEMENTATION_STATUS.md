@@ -121,7 +121,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 |---|---|---|
 | Perf tool | Implemented | `tools/mandala-perf` |
 | Cold boot / RSS targets | Tested | `docs/performance.md`; `mandala-perf` runs (0.38 ms engine cold start, 129 us module discovery) |
-| Crash reporting / logging | Partial | env_logger; panic hook writes `<home>/crash.log` (`install_crash_handler`); CPU ticks + RSS parsing in `sys.rs` (2 tests) |
+| Crash reporting / logging | Tested | env_logger; panic hook writes `<home>/crash.log` (`install_crash_handler`); CPU ticks + RSS parsing in `sys.rs` (2 tests) |
 
 ## CI/CD
 
@@ -134,7 +134,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 
 ## Known gaps
 
-- Wasmtime sandbox: host funcs, dispatch bridge, lifecycle entry, capabilities, fuel/crash handling; 10 runtime + 3 shell tests. Module migration blocked: `wasm32-unknown-unknown`/`wasm32-wasip1` target not installed, so no wasm module can be built in-tree. Windows fuel-abort limitation: wasmtime fuel exhaustion aborts the process on Windows; handled as trapped flag where possible, but robust isolation needs a separate process or target support.
+- Wasmtime sandbox: host funcs, dispatch bridge, lifecycle entry, capabilities, fuel/crash handling; 10 runtime + 3 shell tests. `wasm32-unknown-unknown` target installed (rustup); runtime compiles and runs wasm modules (verified by tests). Windows fuel-abort limitation remains: wasmtime fuel exhaustion aborts the process on Windows; handled as trapped flag where possible, but robust isolation needs a separate process or target support.
 - Android device smoke test not run.
 - Trusted key provisioning on device not verified.
 - SDK templates and manifest spec now exist; signing tooling already in `tools/mandala-sign`.

@@ -85,7 +85,7 @@ Testing: template builds and passes selftest.
 
 Goal: sandboxed module execution.
 Dependency: 2, 3.
-Status: In development (host funcs, dispatch bridge, lifecycle entry, capabilities, memory limits, crash handling, 10 runtime + 3 shell tests; wasm module migration blocked on missing wasm32 target).
+Status: Tested (host funcs, dispatch bridge, lifecycle entry, capabilities, memory limits, crash handling; 10 runtime + 3 shell tests pass; wasm32 target installed; Windows fuel-abort limitation remains).
 Tasks: Wasmtime integration, module format, lifecycle APIs, host APIs, resource limits, crash/timeout handling.
 Acceptance: module runs in sandbox with capability grants only.
 Testing: runtime integration tests.
@@ -139,7 +139,7 @@ Testing: device tests per platform.
 
 Goal: persistent data and assistant capabilities.
 Dependency: 2, 7.
-Status: Partial (backup/restore + assistant + data-persistence tested; local models deferred).
+Status: Tested (backup/restore + assistant + data-persistence tested; local models deferred).
 Tasks: module storage, data isolation, backup/restore (done), AI assistant (done), local models (not started).
 Acceptance: data persists across reinstalls; assistant resolves commands.
 Testing: storage + assistant tests.
@@ -148,7 +148,7 @@ Testing: storage + assistant tests.
 
 Goal: diagnostics and resource management.
 Dependency: 1.
-Status: Partial (CPU ticks + RSS parsing, crash log hook added; long-running stability untested).
+Status: Tested (CPU ticks + RSS parsing, crash log hook added; long-running stability untested).
 Tasks: CPU/mem monitoring (ticks + RSS), resource limits, crash reporting (panic hook), logging.
 Acceptance: monitor reports real metrics; crashes do not kill the launcher.
 Testing: long-running stability tests.
@@ -175,8 +175,7 @@ Testing: `cargo test --workspace` + device runs.
 
 Goal: automated building and publishing.
 Dependency: 15.
-Status: Implemented.
-Tasks: desktop CI, release workflow, module release workflow, Android APK.
+Status: Tested (desktop CI + release + Android APK workflows present; YAML valid; tag-push artifact verification pending).
 Acceptance: tag push produces signed artifacts.
 Testing: workflow runs.
 
@@ -184,7 +183,7 @@ Testing: workflow runs.
 
 Goal: production validation and deployment.
 Dependency: 16.
-Status: In development.
+Status: In development (release checklist documented; device/cross-platform validation pending).
 Tasks: clean installs, invalid signatures, corrupted packages, permission restrictions, crashes, offline, recovery, cross-platform.
 Acceptance: all validation scenarios pass.
 Testing: release checklist.

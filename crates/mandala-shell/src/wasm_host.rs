@@ -5,10 +5,9 @@
 //! ACL broker. Also provides a helper to load and run a `.wasm` module.
 //!
 //! Note: producing a `.wasm` module requires the `wasm32-unknown-unknown` (or
-//! `wasm32-wasip1`) Rust target, which is not installed in this workspace's
-//! default toolchain. See the blocker note in IMPLEMENTATION_STATUS.md. The
-//! helper below is compiled and unit-tested for the dispatch path; end-to-end
-//! execution requires a wasm binary produced out-of-band.
+//! `wasm32-wasip1`) Rust target, which is now installed in this workspace.
+//! The helper below is compiled and unit-tested for the dispatch path;
+//! end-to-end execution requires a wasm binary produced out-of-band.
 
 use mandala_core::ipc_bus::MicrokernelIpcBroker;
 use mandala_runtime::{HostDispatch, HostState, Runtime, RuntimeError};
