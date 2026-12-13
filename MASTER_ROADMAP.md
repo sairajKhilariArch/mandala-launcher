@@ -139,8 +139,8 @@ Testing: device tests per platform.
 
 Goal: persistent data and assistant capabilities.
 Dependency: 2, 7.
-Status: Partial.
-Tasks: module storage, data isolation, backup/restore, AI assistant, local models.
+Status: Partial (backup/restore + assistant + data-persistence tested; local models deferred).
+Tasks: module storage, data isolation, backup/restore (done), AI assistant (done), local models (not started).
 Acceptance: data persists across reinstalls; assistant resolves commands.
 Testing: storage + assistant tests.
 

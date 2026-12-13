@@ -521,6 +521,28 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn data_dir_survives_reinstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = test_host(dir.path(), 7);
+        let so = fake_elf(183, b"module payload");
+        let base = mock_server(served(&so, &sig_for(7, &so)));
+        let store = Store::with_base(&base);
+        store.fetch_abi(&host, ABI).unwrap();
+        store.install(&host, "app-notes").0;
+        // Create per-module data.
+        let dd = host.paths().data_dir("app-notes");
+        std::fs::create_dir_all(&dd).unwrap();
+        std::fs::write(dd.join("state.txt"), b"keep me").unwrap();
+        // Reinstall (same binary) must not wipe data/.
+        let (ok, msg) = store.install(&host, "app-notes");
+        assert!(ok, "{msg}");
+        assert_eq!(
+            std::fs::read(dd.join("state.txt")).unwrap(),
+            b"keep me"
+        );
+    }
+
     fn uninstall_removes_files() {
         let dir = tempfile::tempdir().unwrap();
         let host = test_host(dir.path(), 7);

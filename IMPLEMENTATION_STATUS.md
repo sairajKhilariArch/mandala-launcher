@@ -24,7 +24,9 @@ Evidence commands (all pass on the current `main`):
 | SHA-256 integrity | Tested | store verify path |
 | Catalog parse/validation | Tested | `core/src/catalog.rs` |
 | Paths (Android/desktop home) | Implemented | `core/src/paths.rs` |
-| Assistant (Home AI) | Tested | `core/src/assistant.rs` |
+| Backup/restore of home tree | Tested | `core/src/backup.rs`; 2 tests |
+| Assistant (Home AI) | Tested | `core/src/assistant.rs`; 6 tests |
+| Data persistence across reinstall | Tested | `store.rs::data_dir_survives_reinstall` |
 | Palette derivation (wallpaper) | Tested | `core/src/palette.rs` |
 
 ## UI (`mandala-ui` + Slint)
@@ -138,7 +140,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 - SDK templates and manifest spec now exist; signing tooling already in `tools/mandala-sign`.
 - Recents not persisted (in-memory only).
 - Icon packs, user profiles, saved workspaces not started.
-- AI is a client to an OpenAI-compatible endpoint; no local model.
+- AI is a client to an OpenAI-compatible endpoint; local models deferred (no on-device inference runtime in scope).
 
 ## Next verification steps
 

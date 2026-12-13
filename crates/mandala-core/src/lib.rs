@@ -17,6 +17,7 @@
 //! * [`catalog`]  – module store registry format and validation
 
 pub mod assistant;
+pub mod backup;
 pub mod catalog;
 pub mod command;
 pub mod crypto;
