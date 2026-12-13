@@ -62,6 +62,8 @@ export component MainWindow inherits Window {
     callback back();
     // The bottom-left Exit button: the only path that closes the shell.
     callback exit-shell();
+    // Theme switcher: a preset key (or "next") chosen from the UI.
+    callback theme-changed(string);
 
     property <bool> expanded: root.width >= 840px;
     property <length> drawer-w: root.expanded ? 320px : 280px;
@@ -446,6 +448,21 @@ export component MainWindow inherits Window {
                         activated => { root.app-activated(row.id); }
                         open-store => { root.open-store(); }
                     }
+                }
+            }
+
+            HorizontalLayout {
+                height: Scale.control-height;
+                spacing: Scale.space-2;
+                ActionButton {
+                    focusable: root.apps-open;
+                    text: "THEME OLED";
+                    clicked => { root.theme-changed("minimalist-oled-dark"); }
+                }
+                ActionButton {
+                    focusable: root.apps-open;
+                    text: "THEME NEXT";
+                    clicked => { root.theme-changed("next"); }
                 }
             }
 

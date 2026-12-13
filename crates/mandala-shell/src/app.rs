@@ -297,6 +297,16 @@ impl App {
                 self.dispatch(Action::InstalledChanged(installed));
                 self.dispatch(Action::StoreInstallDone { ok, msg, rows });
             }
+            Effect::UninstallModule { id } => {
+                let (ok, msg) = self.store.uninstall(&self.host, &id);
+                let installed = crate::installed_module_ids(self.host.paths());
+                self.dispatch(Action::InstalledChanged(installed));
+                self.dispatch(Action::Notice(if ok {
+                    msg
+                } else {
+                    format!("! {msg}")
+                }));
+            }
             Effect::ExitPlatform => {
                 // The only path that closes Mandala itself (the Exit button):
                 // on Android finish the activity (back to the system launcher),

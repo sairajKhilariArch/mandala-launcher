@@ -246,6 +246,10 @@ fn run_inner(paths: HostPaths, exit_after_boot: bool) -> anyhow::Result<()> {
         let app = app.clone();
         move || app.dispatch(Action::ExitShell)
     });
+    ui.on_theme_changed({
+        let app = app.clone();
+        move |key| app.dispatch(Action::ThemeSwitch(key.to_string()))
+    });
 
     let after_wiring = boot.elapsed();
 

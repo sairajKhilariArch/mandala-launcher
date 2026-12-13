@@ -90,6 +90,8 @@ pub struct AppState {
     pub installed: Vec<String>,
     /// The All Apps overlay (the A3 builtin slot) is open.
     pub apps_open: bool,
+    /// Recently opened module ids, most-recent-first, deduped, capped at 6.
+    pub recently_opened: Vec<String>,
 }
 
 impl Default for AppState {
@@ -109,6 +111,7 @@ impl Default for AppState {
             theme_id: String::new(),
             installed: Vec::new(),
             apps_open: false,
+            recently_opened: Vec::new(),
         }
     }
 }
@@ -120,6 +123,10 @@ pub enum Action {
     Resize(f32),
     Gesture(Gesture),
     OpenSlot(String),
+    /// Uninstall a module (removes it from disk and the installed set).
+    UninstallModule(String),
+    /// Switch the global theme to the given key (preset or "next").
+    ThemeSwitch(String),
     QueryChanged(String),
     QuerySubmitted,
     CloseOverlays,
@@ -199,6 +206,10 @@ pub enum Effect {
     FetchCatalog,
     /// Download, verify and install one catalog entry (blocking).
     InstallModule {
+        id: String,
+    },
+    /// Uninstall one module (blocking; shell removes files and refreshes).
+    UninstallModule {
         id: String,
     },
     /// Close the whole launcher: finish the Android activity (back to the
@@ -297,6 +308,16 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
             state.installed = ids;
         }
 
+        Action::UninstallModule(id) => {
+            state.active_module = None;
+            state.canvas_text = format!("Uninstalling {id}...");
+            fx.push(Effect::UninstallModule { id });
+        }
+
+        Action::ThemeSwitch(key) => {
+            fx.push(Effect::SetTheme(key));
+        }
+
         Action::OpenSlot(id) => {
             state.left_open = false;
             state.right_open = false;
@@ -310,6 +331,10 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
                     if state.installed.iter().any(|i| i == &id) {
                         let label = slots::label_for(&id);
                         state.active_module = Some(id.clone());
+                        // Track recents: dedupe + cap at 6.
+                        state.recently_opened.retain(|x| x != &id);
+                        state.recently_opened.insert(0, id.clone());
+                        state.recently_opened.truncate(6);
                         state.canvas_text = format!("Opening {label}...");
                         fx.push(Effect::CallModule {
                             module: id.clone(),
@@ -326,6 +351,10 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
                 }
                 Some(slot) => {
                     state.active_module = Some(slot.id.to_string());
+                    let sid = slot.id.to_string();
+                    state.recently_opened.retain(|x| x != &sid);
+                    state.recently_opened.insert(0, sid);
+                    state.recently_opened.truncate(6);
                     state.canvas_text = format!("Opening {}...", slot.label);
                     fx.push(Effect::CallModule {
                         module: slot.id.into(),
@@ -872,6 +901,44 @@ mod tests {
                 payload: "".into()
             }]
         );
+    }
+
+    #[test]
+    fn recents_track_opened_modules_deduped_and_capped() {
+        let mut s = st();
+        reduce(&mut s, Action::InstalledChanged(vec![
+            "app-notes".into(),
+            "app-zzz".into(),
+            "app-aaa".into(),
+        ]));
+        reduce(&mut s, Action::OpenSlot("app-notes".into()));
+        reduce(&mut s, Action::OpenSlot("app-zzz".into()));
+        reduce(&mut s, Action::OpenSlot("app-notes".into())); // duplicate
+        assert_eq!(s.recently_opened, vec!["app-notes", "app-zzz"]);
+        // Cap at 6: install 10 modules first.
+        let ids: Vec<String> = (0..10).map(|i| format!("app-x{i:02}")).collect();
+        reduce(&mut s, Action::InstalledChanged(ids.clone()));
+        for id in &ids {
+            reduce(&mut s, Action::OpenSlot(id.clone()));
+        }
+        assert_eq!(s.recently_opened.len(), 6);
+        assert_eq!(s.recently_opened[0], "app-x09");
+    }
+
+    #[test]
+    fn uninstall_module_emits_effect_and_clears_active() {
+        let mut s = st();
+        s.active_module = Some("app-notes".into());
+        let fx = reduce(&mut s, Action::UninstallModule("app-notes".into()));
+        assert_eq!(s.active_module, None);
+        assert_eq!(fx, vec![Effect::UninstallModule { id: "app-notes".into() }]);
+    }
+
+    #[test]
+    fn theme_switch_emits_set_theme() {
+        let mut s = st();
+        let fx = reduce(&mut s, Action::ThemeSwitch("next".into()));
+        assert_eq!(fx, vec![Effect::SetTheme("next".into())]);
     }
 
     #[test]

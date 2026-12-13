@@ -131,6 +131,29 @@ impl Store {
         }
     }
 
+    /// Remove a module from disk: unload it, delete `.so` + `.sig`, clear
+    /// any quarantine verdict. Returns `(ok, message)`.
+    pub fn uninstall(&self, host: &ModuleHost, id: &str) -> (bool, String) {
+        match self.uninstall_inner(host, id) {
+            Ok(msg) => (true, msg),
+            Err(e) => (false, e),
+        }
+    }
+
+    fn uninstall_inner(&self, host: &ModuleHost, id: &str) -> Result<String, String> {
+        host.unload(id);
+        host.clear_quarantine(id);
+        let so = host.paths().module_file(id);
+        let sig = host.paths().signature_file(id);
+        if so.exists() {
+            std::fs::remove_file(&so).map_err(|e| format!("removing {id}: {e}"))?;
+        }
+        if sig.exists() {
+            std::fs::remove_file(&sig).map_err(|e| format!("removing signature for {id}: {e}"))?;
+        }
+        Ok(format!("{id} uninstalled"))
+    }
+
     fn install_inner(&self, host: &ModuleHost, id: &str) -> Result<String, String> {
         let (entry, abi) = {
             let guard = self.catalog();
@@ -439,6 +462,22 @@ mod tests {
         let store_dir = host.paths().store_dir();
         assert!(!store_dir.join("app-notes.so.part").exists());
         assert!(!store_dir.join("app-notes.so.sig.part").exists());
+    }
+
+    #[test]
+    fn uninstall_removes_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = test_host(dir.path(), 7);
+        let so = fake_elf(183, b"module payload");
+        std::fs::write(host.paths().module_file("app-notes"), &so).unwrap();
+        std::fs::write(host.paths().signature_file("app-notes"), &sig_for(7, &so)).unwrap();
+        assert!(host.paths().module_file("app-notes").exists());
+
+        let store = Store::with_base("http://127.0.0.1:9");
+        let (ok, msg) = store.uninstall(&host, "app-notes");
+        assert!(ok, "{msg}");
+        assert!(!host.paths().module_file("app-notes").exists());
+        assert!(!host.paths().signature_file("app-notes").exists());
     }
 
     #[test]
