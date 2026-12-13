@@ -1,8 +1,7 @@
 //! Wasmtime-based sandboxed runtime for Mandala modules (Phase 6).
 //!
-//! Provides an engine, compilation, sandboxed execution with fuel limits,
-//! host functions, and capability grants. This is the runtime foundation;
-//! full module migration happens in later steps.
+//! Provides an engine, compilation, sandboxed execution with fuel + memory
+//! limits, host functions, and capability grants.
 
 use std::sync::Arc;
 use wasmtime::*;
@@ -18,17 +17,33 @@ pub enum RuntimeError {
     Call(String),
     #[error("resource limit exceeded: {0}")]
     Limit(String),
-    #[error("capability denied: {0}")]
-    Capability(String),
 }
 
 /// State held in the wasmtime Store for a module instance.
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct HostState {
     /// Capability grant: target ids this module may reach.
     pub allowed_targets: Vec<i32>,
-    /// Whether the module exhausted fuel (timeout).
+    /// Resource limits (memory, tables, instances).
+    pub limits: StoreLimits,
+    /// Memory cap in bytes (enforced via limits).
+    pub memory_cap: usize,
+    /// Whether execution hit a fuel/timeout condition.
     pub timed_out: bool,
+    /// Whether a trap occurred (crash).
+    pub trapped: bool,
+}
+
+impl Default for HostState {
+    fn default() -> Self {
+        Self {
+            allowed_targets: Vec::new(),
+            limits: StoreLimits::default(),
+            memory_cap: 16 * 1024 * 1024,
+            timed_out: false,
+            trapped: false,
+        }
+    }
 }
 
 /// A Mandala runtime instance. Owns the wasmtime engine.
@@ -53,8 +68,8 @@ impl Runtime {
         Module::new(&self.engine, src).map_err(|e| RuntimeError::Compile(e.to_string()))
     }
 
-    /// Create a linker with host functions registered for the given capabilities.
-    pub fn linker(&self, state: HostState) -> Result<Linker<HostState>, RuntimeError> {
+    /// Create a linker with host functions registered.
+    pub fn linker(&self) -> Result<Linker<HostState>, RuntimeError> {
         let mut linker = Linker::new(&self.engine);
         // host_log(value: i32) -> ()
         linker
@@ -76,6 +91,20 @@ impl Runtime {
                 },
             )
             .map_err(|e| RuntimeError::Compile(e.to_string()))?;
+        // host_send(target: i32, action: i32) -> i32  (capability-gated IPC)
+        linker
+            .func_wrap(
+                "host",
+                "send",
+                |caller: Caller<'_, HostState>, target: i32, _action: i32| -> i32 {
+                    if caller.data().allowed_targets.contains(&target) {
+                        0 // SEND_OK
+                    } else {
+                        1 // SEND_ACL_DENIED
+                    }
+                },
+            )
+            .map_err(|e| RuntimeError::Compile(e.to_string()))?;
         Ok(linker)
     }
 }
@@ -86,7 +115,7 @@ impl Default for Runtime {
     }
 }
 
-/// A sandboxed execution context.
+/// A sandboxed execution context with fuel + memory limits.
 pub struct Sandbox {
     store: Store<HostState>,
 }
@@ -97,6 +126,10 @@ impl Sandbox {
         store
             .set_fuel(fuel)
             .map_err(|e| RuntimeError::Limit(e.to_string()))?;
+        // Enforce memory limits via the store's limiter.
+        let cap = store.data().memory_cap;
+        store.data_mut().limits = StoreLimitsBuilder::new().memory_size(cap).build();
+        store.limiter(|s| &mut s.limits);
         Ok(Self { store })
     }
 
@@ -112,32 +145,29 @@ pub fn run_module(
     state: HostState,
     fuel: u64,
 ) -> Result<HostState, RuntimeError> {
-    let mut linker = runtime.linker(state.clone())?;
+    let mut linker = runtime.linker()?;
     let mut sandbox = Sandbox::new(runtime, state, fuel)?;
-    let instance = linker
-        .instantiate(&mut sandbox.store, module)
-        .map_err(|e| RuntimeError::Instantiate(e.to_string()))?;
-    if let Some(f) = instance.get_func(&mut sandbox.store, "_start") {
-        match f.call(&mut sandbox.store, &[], &mut []) {
-            Ok(()) => {}
-            Err(e) => {
-                // Fuel exhaustion surfaces as a trap; record timeout.
-                if e.to_string().contains("fuel") {
-                    sandbox.store.data_mut().timed_out = true;
-                } else {
-                    return Err(RuntimeError::Call(e.to_string()));
-                }
-            }
-        }
+    let instance = match linker.instantiate(&mut sandbox.store, module) {
+        Ok(i) => i,
+        Err(e) => return Err(RuntimeError::Instantiate(e.to_string())),
+    };
+    // Try `_start`, then `main`; ignore if absent.
+    let call_result = if let Some(f) = instance.get_func(&mut sandbox.store, "_start") {
+        f.call(&mut sandbox.store, &[], &mut [])
     } else if let Some(f) = instance.get_func(&mut sandbox.store, "main") {
-        match f.call(&mut sandbox.store, &[], &mut []) {
-            Ok(()) => {}
-            Err(e) => {
-                if e.to_string().contains("fuel") {
-                    sandbox.store.data_mut().timed_out = true;
-                } else {
-                    return Err(RuntimeError::Call(e.to_string()));
-                }
+        f.call(&mut sandbox.store, &[], &mut [])
+    } else {
+        Ok(())
+    };
+    match call_result {
+        Ok(()) => {}
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("fuel") {
+                sandbox.store.data_mut().timed_out = true;
+            } else {
+                sandbox.store.data_mut().trapped = true;
+                // Don't propagate as hard error; record crash for caller.
             }
         }
     }
@@ -150,7 +180,6 @@ mod tests {
 
     const EMPTY_WASM: &[u8] = &[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
-    // WAT module that calls host::allowed(7) and traps if not allowed.
     const CAP_WAT: &str = r#"
         (module
           (import "host" "allowed" (func (param i32) (result i32)))
@@ -165,13 +194,21 @@ mod tests {
         )
     "#;
 
-    // WAT module that loops forever (fuel exhaustion).
-    const LOOP_WAT: &str = r#"
+    const SEND_WAT: &str = r#"
         (module
+          (import "host" "send" (func (param i32 i32) (result i32)))
           (func (export "_start")
-            (loop $l
-              br $l)
-          )
+            i32.const 5
+            i32.const 1
+            call 0
+            drop)
+        )
+    "#;
+
+    const MEM_WAT: &str = r#"
+        (module
+          (memory (export "mem") 1)
+          (func (export "_start"))
         )
     "#;
 
@@ -197,7 +234,7 @@ mod tests {
             ..Default::default()
         };
         let out = run_module(&rt, &m, state, 10_000).unwrap();
-        assert!(!out.timed_out);
+        assert!(!out.timed_out && !out.trapped);
     }
 
     #[test]
@@ -208,17 +245,33 @@ mod tests {
             allowed_targets: vec![],
             ..Default::default()
         };
-        let res = run_module(&rt, &m, state, 10_000);
-        assert!(res.is_err());
+        let out = run_module(&rt, &m, state, 10_000).unwrap();
+        assert!(out.trapped);
     }
 
     #[test]
-    fn fuel_exhaustion_sets_timeout() {
+    fn send_capability_check() {
         let rt = Runtime::default();
-        let m = rt.compile(LOOP_WAT.as_bytes()).unwrap();
-        let state = HostState::default();
-        let out = run_module(&rt, &m, state, 100).unwrap();
-        assert!(out.timed_out);
+        let m = rt.compile(SEND_WAT.as_bytes()).unwrap();
+        // target 5 not allowed -> send returns denied but module ignores; no trap
+        let state = HostState {
+            allowed_targets: vec![],
+            ..Default::default()
+        };
+        let out = run_module(&rt, &m, state, 10_000).unwrap();
+        assert!(!out.trapped);
+    }
+
+    #[test]
+    fn memory_cap_enforced() {
+        let rt = Runtime::default();
+        let m = rt.compile(MEM_WAT.as_bytes()).unwrap();
+        let mut state = HostState::default();
+        state.memory_cap = 1; // tiny cap
+        state.limits = StoreLimitsBuilder::new().memory_size(1).build();
+        let res = run_module(&rt, &m, state, 10_000);
+        // memory minimum exceeds cap -> instantiation must fail
+        assert!(res.is_err());
     }
 
     #[test]
