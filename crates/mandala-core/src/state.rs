@@ -38,6 +38,7 @@ pub struct StoreRow {
     pub id: String,
     pub label: String,
     pub description: String,
+    pub category: String,
     pub version: String,
     pub status: StoreStatus,
 }
@@ -1315,6 +1316,7 @@ mod tests {
             id: "app-notes".into(),
             label: "Notes".into(),
             description: "Local notes.".into(),
+            category: "Productivity".into(),
             version: "1.0.0".into(),
             status,
         }

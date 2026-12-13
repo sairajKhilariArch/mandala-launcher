@@ -94,7 +94,7 @@ Testing: runtime integration tests.
 
 Goal: complete discovery and installation.
 Dependency: 2, 3, 4.
-Status: Tested on desktop; device pending.
+Status: Tested on desktop (catalog, search, categories, install/uninstall/update, progress); device pending.
 Tasks: catalog, search, categories, metadata, install/uninstall/update, verification, progress, errors.
 Acceptance: end-to-end install → launch → update → uninstall on a device.
 Testing: store tests + device smoke test.

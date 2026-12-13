@@ -190,6 +190,8 @@ struct Manifest {
     label: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    category: String,
 }
 
 fn now_secs() -> u64 {
@@ -276,6 +278,7 @@ fn build_registry(
             id,
             label: manifest.label,
             description: manifest.description,
+            category: manifest.category,
             version,
             sha256: sha256_hex(&bytes),
             size: bytes.len() as u64,

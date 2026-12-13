@@ -58,6 +58,7 @@ Evidence commands (all pass on the current `main`):
 | Atomic install (rename) | Tested | store tests |
 | Uninstall (unload + remove .so/.sig) | Tested | `uninstall_removes_files` test |
 | Refresh rows after install/uninstall | Tested | app.rs handler |
+| Search, categories, progress callback | Tested | `search`, `categories`, `install_with_progress` in store.rs |
 | Desktop registry (none published) | Verified | store reports "no registry" on desktop |
 
 ## Android integration

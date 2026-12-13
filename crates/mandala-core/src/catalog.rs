@@ -22,6 +22,8 @@ pub struct CatalogEntry {
     pub label: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub category: String,
     pub version: String,
     pub sha256: String,
     pub size: u64,
@@ -168,6 +170,7 @@ mod tests {
             id: "app-notes".into(),
             label: "Notes".into(),
             description: "Local notes.".into(),
+            category: "Productivity".into(),
             version: "1.0.0".into(),
             sha256: "a".repeat(64),
             size: 4096,

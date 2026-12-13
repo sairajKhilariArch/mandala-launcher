@@ -122,12 +122,67 @@ impl Store {
         }
     }
 
+    /// Rows whose id/label/description/category contain `query` (case-insensitive).
+    /// Empty query returns all rows.
+    pub fn search(&self, host: &ModuleHost, query: &str) -> Vec<StoreRow> {
+        let q = query.trim().to_lowercase();
+        let rows = self.rows(host);
+        if q.is_empty() {
+            return rows;
+        }
+        rows.into_iter()
+            .filter(|r| {
+                r.id.to_lowercase().contains(&q)
+                    || r.label.to_lowercase().contains(&q)
+                    || r.description.to_lowercase().contains(&q)
+                    || r.category.to_lowercase().contains(&q)
+            })
+            .collect()
+    }
+
+    /// Distinct categories in the loaded catalog, sorted.
+    pub fn categories(&self, host: &ModuleHost) -> Vec<String> {
+        let mut set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let Some(cat) = self.catalog().as_ref() {
+            for e in &cat.modules {
+                if !e.category.trim().is_empty() {
+                    set.insert(e.category.clone());
+                }
+            }
+        }
+        let _ = host;
+        set.into_iter().collect()
+    }
+
     /// Download, verify and atomically install one catalog entry.
     /// Returns `(ok, message)`; on failure the previous module is untouched.
     pub fn install(&self, host: &ModuleHost, id: &str) -> (bool, String) {
+        self.install_with_progress(host, id, None)
+    }
+
+    /// Like `install`, but reports progress through `cb` (stage strings).
+    pub fn install_with_progress(
+        &self,
+        host: &ModuleHost,
+        id: &str,
+        mut cb: Option<&mut dyn FnMut(&str)>,
+    ) -> (bool, String) {
+        if let Some(cb) = cb.as_mut() {
+            cb("fetching catalog");
+        }
         match self.install_inner(host, id) {
-            Ok(msg) => (true, msg),
-            Err(e) => (false, e),
+            Ok(msg) => {
+                if let Some(cb) = cb.as_mut() {
+                    cb("installed");
+                }
+                (true, msg)
+            }
+            Err(e) => {
+                if let Some(cb) = cb.as_mut() {
+                    cb("failed");
+                }
+                (false, e)
+            }
         }
     }
 
@@ -280,6 +335,7 @@ fn row_for(host: &ModuleHost, e: &CatalogEntry) -> StoreRow {
         id: e.id.clone(),
         label: e.label.clone(),
         description: e.description.clone(),
+        category: e.category.clone(),
         version: e.version.clone(),
         status,
     }
