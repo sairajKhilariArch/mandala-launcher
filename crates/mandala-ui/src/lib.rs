@@ -117,9 +117,25 @@ pub fn render(ui: &MainWindow, st: &AppState) {
             version: r.version.as_str().into(),
             status: r.status.label().into(),
             actionable: r.status.actionable(),
+            installed: r.status == mandala_core::state::StoreStatus::Installed,
         })
         .collect();
     ui.set_store_rows(ModelRc::new(VecModel::from(rows)));
+    // Recent apps: map installed ids to rows.
+    if st.apps_open {
+        let recent: Vec<SlotItem> = st
+            .recently_opened
+            .iter()
+            .map(|id| SlotItem {
+                id: id.as_str().into(),
+                label: slots::label_for(id).as_str().into(),
+                icon: slots::glyph_for(&slots::label_for(id)).as_str().into(),
+                placeholder: false,
+                accent: brand_accent(id),
+            })
+            .collect();
+        ui.set_recent_rows(ModelRc::new(VecModel::from(recent)));
+    }
     if st.apps_open {
         ui.set_app_rows(ModelRc::new(VecModel::from(app_rows(&st.installed))));
     }

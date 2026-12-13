@@ -232,6 +232,10 @@ fn run_inner(paths: HostPaths, exit_after_boot: bool) -> anyhow::Result<()> {
         let app = app.clone();
         move |id| app.dispatch(Action::StoreInstall(id.to_string()))
     });
+    ui.on_store_uninstall({
+        let app = app.clone();
+        move |id| app.dispatch(Action::UninstallModule(id.to_string()))
+    });
     // Refresh re-runs the same open path: re-fetch, recompute statuses.
     ui.on_store_refresh({
         let app = app.clone();

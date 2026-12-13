@@ -34,6 +34,7 @@ export component MainWindow inherits Window {
     in property <bool> app-open;
     in property <[StoreItem]> store-rows;
     in property <[SlotItem]> app-rows;
+    in property <[SlotItem]> recent-rows;
     in property <string> store-status;
     in-out property <string> query;
     // Rice layer: wallpaper background + waybar status fields. All values
@@ -57,6 +58,7 @@ export component MainWindow inherits Window {
     callback monitor-unload-all();
     callback monitor-restart-all();
     callback store-install(string);
+    callback store-uninstall(string);
     callback store-refresh();
     // Back key: closes the nearest overlay, else the open app; never exits.
     callback back();
@@ -435,6 +437,27 @@ export component MainWindow inherits Window {
                 wrap: word-wrap;
             }
 
+            if root.recent-rows.length > 0: Text {
+                text: "RECENT";
+                color: ThemePalette.text-secondary;
+                font-family: ThemePalette.font-family;
+                font-size: Scale.font-caption;
+            }
+
+            if root.recent-rows.length > 0: HorizontalLayout {
+                height: 56px;
+                spacing: Scale.space-2;
+                for row in root.recent-rows: SlotRow {
+                    focusable: root.apps-open;
+                    icon: row.icon;
+                    label: row.label;
+                    placeholder: row.placeholder;
+                    accent: row.accent;
+                    activated => { root.app-activated(row.id); }
+                    open-store => { root.open-store(); }
+                }
+            }
+
             Flickable {
                 vertical-stretch: 1;
                 VerticalLayout {
@@ -596,7 +619,13 @@ export component MainWindow inherits Window {
                                 primary: true;
                                 clicked => { root.store-install(item.id); }
                             }
-                            if !item.actionable: Text {
+                            if item.installed && !item.actionable: ActionButton {
+                                focusable: root.store-open;
+                                width: 110px;
+                                text: "UNINSTALL";
+                                clicked => { root.store-uninstall(item.id); }
+                            }
+                            if !item.actionable && !item.installed: Text {
                                 text: item.status;
                                 color: ThemePalette.text-secondary;
                                 font-family: ThemePalette.font-family;

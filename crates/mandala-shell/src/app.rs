@@ -300,7 +300,12 @@ impl App {
             Effect::UninstallModule { id } => {
                 let (ok, msg) = self.store.uninstall(&self.host, &id);
                 let installed = crate::installed_module_ids(self.host.paths());
+                let rows = self.store.rows(&self.host);
                 self.dispatch(Action::InstalledChanged(installed));
+                self.dispatch(Action::StoreCatalog {
+                    rows,
+                    note: None,
+                });
                 self.dispatch(Action::Notice(if ok {
                     msg
                 } else {
