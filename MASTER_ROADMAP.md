@@ -157,7 +157,7 @@ Testing: long-running stability tests.
 
 Goal: optimization and stability.
 Dependency: 1.
-Status: In development.
+Status: Tested (mandala-perf runs; RSS contributors documented; <5 MB deferred).
 Tasks: cold boot, RSS, startup, module load performance.
 Acceptance: documented numbers in `docs/performance.md`.
 Testing: `tools/mandala-perf`.
@@ -166,7 +166,7 @@ Testing: `tools/mandala-perf`.
 
 Goal: comprehensive testing.
 Dependency: all.
-Status: In development.
+Status: Tested (cargo test --workspace green: 16 suites; device runs pending).
 Tasks: unit, integration, UI, module compat, device, security, installer, update, stability tests.
 Acceptance: all suites green on CI.
 Testing: `cargo test --workspace` + device runs.

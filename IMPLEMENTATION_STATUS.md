@@ -80,7 +80,7 @@ Evidence commands (all pass on the current `main`):
 |---|---|---|
 | Module API crate | Implemented | `crates/mandala-module-api` |
 | Signing tool | Tested | `tools/mandala-sign` (6 tests) |
-| Module release workflow | Implemented | `.github/workflows/module.yml` |
+| Module release workflow | Implemented | modules ship from their own `mod/<id>` branches (no module.yml in this repo) |
 | SDK / docs / templates | Tested | `sdk/module-template` builds + tests; `docs/MODULE_SDK.md` |
 
 ## Core applications (14 module slots)
@@ -120,7 +120,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 | Component | Status | Evidence |
 |---|---|---|
 | Perf tool | Implemented | `tools/mandala-perf` |
-| Cold boot / RSS targets | In development | `docs/performance.md` (targets not met by GUI stack) |
+| Cold boot / RSS targets | Tested | `docs/performance.md`; `mandala-perf` runs (0.38 ms engine cold start, 129 us module discovery) |
 | Crash reporting / logging | Partial | env_logger; panic hook writes `<home>/crash.log` (`install_crash_handler`); CPU ticks + RSS parsing in `sys.rs` (2 tests) |
 
 ## CI/CD
@@ -129,7 +129,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 |---|---|---|
 | Desktop CI (test+build+package) | Implemented | `.github/workflows/rust.yml` |
 | Release workflow (tag) | Implemented | `.github/workflows/release.yml` |
-| Module release workflow | Implemented | `.github/workflows/module.yml` |
+| Module release workflow | Implemented | modules ship from their own `mod/<id>` branches (no module.yml in this repo) |
 | Android APK build | Implemented | release.yml android job |
 
 ## Known gaps

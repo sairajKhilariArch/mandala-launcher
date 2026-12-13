@@ -116,3 +116,26 @@ checkbox for Phase 5 profiling says so.
 * The LocalSend transfer path and the Argon2id key derivation are measured by
   their own tests (`app-localsend`, 7 tests including a real loopback transfer;
   `app-vault`, 9 tests, each of which does one full KDF).
+
+## RSS contributors (measured, Phase 14)
+
+Measured on Windows (x86_64-msvc release). Linux RSS budget numbers live in the
+report above.
+
+| Contributor | Measured | Notes |
+|---|---|---|
+| `mandala-shell` binary on disk | 18 MB | includes Slint/winit/FemtoVG, tokio, serde, etc. |
+| `mandala-perf` binary on disk | 0.99 MB | engine only, no window stack |
+| Engine cold start (headless) | 0.38 ms | inside the < 20 ms budget |
+| Module discovery (14 slots) | 129 us | inside budget |
+| Full launcher boot | 236.9 ms | window creation 233.8 ms dominates |
+| Full launcher idle RSS | 14.4 MiB (Linux, documented above) | Slint + winit + FemtoVG ~11 MiB |
+
+### Deferred follow-up: < 5 MB idle RSS
+
+The < 5 MB idle RSS budget cannot be met by the full launcher without an
+architectural change. The window stack (Slint + winit + FemtoVG) alone adds
+~11 MiB after removing the accessibility stack. Reaching < 5 MiB needs a
+text-only renderer with a fixed font, or dropping the UI toolkit. That is a
+UI-framework decision, not a tuning task. Deferred until a text-only renderer
+is approved. The engine itself stays inside the budget (3.5 MiB release).
