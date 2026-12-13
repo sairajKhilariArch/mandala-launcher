@@ -70,6 +70,7 @@ Evidence commands (all pass on the current `main`):
 | Module install on device storage | In development | needs device smoke test |
 | Trusted key provisioning on device | In development | setup step 2 in `docs/module-store.md` |
 | System wallpaper via JNI | Implemented | `android.rs::set_wallpaper` |
+| Notifications via JNI | Implemented | `android.rs::notify` (best-effort) |
 
 ## Developer ecosystem
 

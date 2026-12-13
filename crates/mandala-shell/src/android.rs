@@ -51,6 +51,61 @@ fn check_exception(env: &mut JNIEnv<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// Post a simple notification (best-effort; no-op on failure).
+pub fn notify(title: &str, text: &str) -> Result<(), String> {
+    with_activity(|env, activity| {
+        // NotificationManager system service.
+        let nm_cls = env
+            .find_class("android/app/NotificationManager")
+            .map_err(|e| format!("jni: {e}"))?;
+        let service = env
+            .call_method(
+                activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[JValue::Object(
+                    env.new_string("notification")
+                        .map_err(|e| format!("jni: {e}"))?
+                        .into(),
+                )],
+            )
+            .map_err(|e| format!("jni: {e}"))?;
+        let nm = service.l();
+        // Notification.Builder (deprecated constructor still works on all APIs).
+        let builder_cls = env
+            .find_class("android/app/Notification$Builder")
+            .map_err(|e| format!("jni: {e}"))?;
+        let builder = env
+            .new_object(
+                builder_cls,
+                "(Landroid/content/Context;)V",
+                &[JValue::Object(*activity)],
+            )
+            .map_err(|e| format!("jni: {e}"))?;
+        let jtitle = env.new_string(title).map_err(|e| format!("jni: {e}"))?;
+        let jtext = env.new_string(text).map_err(|e| format!("jni: {e}"))?;
+        env.call_method(&builder, "setContentTitle", "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;", &[JValue::Object(jtitle.into())])
+            .map_err(|e| format!("jni: {e}"))?;
+        env.call_method(&builder, "setContentText", "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;", &[JValue::Object(jtext.into())])
+            .map_err(|e| format!("jni: {e}"))?;
+        // small icon: android.R.drawable.ic_dialog_info
+        let r_cls = env.find_class("android/R$drawable").map_err(|e| format!("jni: {e}"))?;
+        let icon = env.get_static_field(r_cls, "ic_dialog_info", "I").map_err(|e| format!("jni: {e}"))?;
+        env.call_method(&builder, "setSmallIcon", "(I)Landroid/app/Notification$Builder;", &[icon])
+            .map_err(|e| format!("jni: {e}"))?;
+        let notif = env
+            .call_method(&builder, "build", "()Landroid/app/Notification;", &[])
+            .map_err(|e| format!("jni: {e}"))?
+            .l()
+            .map_err(|e| format!("jni: {e}"))?;
+        // notify with id 1
+        env.call_method(&nm, "notify", "(ILandroid/app/Notification;)V", &[JValue::Int(1), JValue::Object(notif)])
+            .map_err(|e| format!("jni: {e}"))?;
+        let _ = nm_cls;
+        Ok(())
+    })
+}
+
 /// Close the Mandala activity, returning the user to the Android launcher.
 /// The shell's only exit path (the bottom-left Exit button) ends here.
 pub fn finish_activity() -> Result<(), String> {

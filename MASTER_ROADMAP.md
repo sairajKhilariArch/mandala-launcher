@@ -130,7 +130,7 @@ Testing: `builtin_themes_meet_body_contrast`.
 
 Goal: Android, Windows, Linux support.
 Dependency: 1, 7.
-Status: In development (Android).
+Status: In development (Android; JNI bridge, wallpaper, capture, overlay, notifications; APK pipeline; native storage).
 Tasks: JNI bridge, APK pipeline, native storage, notifications, permissions.
 Acceptance: clean install and module flow on each platform.
 Testing: device tests per platform.
