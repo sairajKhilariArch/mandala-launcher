@@ -149,26 +149,38 @@ impl Sandbox {
     }
 }
 
-/// Run a compiled module with host functions and capabilities.
-pub fn run_module(
+/// Run a compiled module with host functions and capabilities, calling the
+/// named entry point (or `_start`/`main` when `entry` is `None`).
+pub fn run_entry(
     runtime: &Runtime,
     module: &Module,
     state: HostState,
     fuel: u64,
+    entry: Option<&str>,
 ) -> Result<HostState, RuntimeError> {
-    let mut linker = runtime.linker()?;
+    let linker = runtime.linker()?;
     let mut sandbox = Sandbox::new(runtime, state, fuel)?;
     let instance = match linker.instantiate(&mut sandbox.store, module) {
         Ok(i) => i,
         Err(e) => return Err(RuntimeError::Instantiate(e.to_string())),
     };
-    // Try `_start`, then `main`; ignore if absent.
-    let call_result = if let Some(f) = instance.get_func(&mut sandbox.store, "_start") {
-        f.call(&mut sandbox.store, &[], &mut [])
-    } else if let Some(f) = instance.get_func(&mut sandbox.store, "main") {
-        f.call(&mut sandbox.store, &[], &mut [])
-    } else {
-        Ok(())
+    // Resolve the entry point.
+    let func = match entry {
+        Some(name) => instance.get_func(&mut sandbox.store, name),
+        None => instance
+            .get_func(&mut sandbox.store, "_start")
+            .or_else(|| instance.get_func(&mut sandbox.store, "main")),
+    };
+    let call_result = match func {
+        Some(f) => {
+            let n = f.ty(&sandbox.store).results().len();
+            let mut results = vec![wasmtime::Val::I32(0); n];
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                f.call(&mut sandbox.store, &[], &mut results)
+            }))
+            .unwrap_or_else(|_| Err(wasmtime::Error::msg("host panic during call")))
+        }
+        None => Ok(()),
     };
     match call_result {
         Ok(()) => {}
@@ -178,12 +190,22 @@ pub fn run_module(
                 sandbox.store.data_mut().timed_out = true;
             } else {
                 sandbox.store.data_mut().trapped = true;
-                // Don't propagate as hard error; record crash for caller.
             }
         }
     }
     Ok(sandbox.store.into_data())
 }
+
+/// Run a compiled module with host functions and capabilities.
+pub fn run_module(
+    runtime: &Runtime,
+    module: &Module,
+    state: HostState,
+    fuel: u64,
+) -> Result<HostState, RuntimeError> {
+    run_entry(runtime, module, state, fuel, None)
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -313,6 +335,22 @@ mod tests {
         state.dispatch = Some(Arc::new(MockDispatch { allow: true }));
         let out = run_module(&rt, &m, state, 10_000).unwrap();
         assert!(!out.trapped);
+    }
+
+    const ENTRY_WAT: &str = r#"
+        (module
+          (func (export "run") (result i32)
+            i32.const 42)
+        )
+    "#;
+
+    #[test]
+    fn run_entry_named() {
+        let rt = Runtime::default();
+        let m = rt.compile(ENTRY_WAT.as_bytes()).unwrap();
+        let state = HostState::default();
+        let out = run_entry(&rt, &m, state, 10_000, Some("run")).unwrap();
+        assert!(!out.trapped && !out.timed_out);
     }
 
     #[test]

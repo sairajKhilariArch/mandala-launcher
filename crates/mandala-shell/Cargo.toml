@@ -88,6 +88,7 @@ ndk-context = "0.1"
 [dependencies]
 mandala-core = { workspace = true }
 mandala-ui = { workspace = true }
+mandala-runtime = { workspace = true }
 anyhow = { workspace = true }
 log = { workspace = true }
 env_logger = { workspace = true }

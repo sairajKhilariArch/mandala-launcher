@@ -46,7 +46,7 @@ Evidence commands (all pass on the current `main`):
 | Native cdylib module loader (`libloading`) | Tested | `core/src/loader.rs`; selftest loads modules |
 | Capability ACL (in-process reference monitor) | Tested | `core/src/ipc_bus.rs` |
 | Ed25519 + SHA-256 gate on load | Tested | loader + store |
-| Wasmtime sandbox | In development | `crates/mandala-runtime`: Engine, compile, Sandbox, host funcs, dispatch hook, capabilities, memory limits, run_module; 9 tests |
+| Wasmtime sandbox | In development | `crates/mandala-runtime`: Engine, compile, Sandbox, host funcs, dispatch hook, lifecycle entry, capabilities, memory limits, crash handling, run_module; 10 tests. `crates/mandala-shell/src/wasm_host.rs`: WasmHostDispatch (IPC bridge) + run_wasm_file; 3 tests |
 | Process-per-module isolation | Not started | in-process by design; see `README_right_now.md` |
 
 ## Module store (`mandala-shell/src/store.rs`)
@@ -130,7 +130,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 
 ## Known gaps
 
-- Wasmtime sandbox: host funcs + capabilities + fuel tests; module migration pending.
+- Wasmtime sandbox: host funcs, dispatch bridge, lifecycle entry, capabilities, fuel/crash handling; 10 runtime + 3 shell tests. Module migration blocked: `wasm32-unknown-unknown`/`wasm32-wasip1` target not installed, so no wasm module can be built in-tree. Windows fuel-abort limitation: wasmtime fuel exhaustion aborts the process on Windows; handled as trapped flag where possible, but robust isolation needs a separate process or target support.
 - Android device smoke test not run.
 - Trusted key provisioning on device not verified.
 - SDK templates and manifest spec now exist; signing tooling already in `tools/mandala-sign`.

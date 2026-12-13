@@ -14,7 +14,7 @@ requirements, current status. Adapted to this repo's module-per-branch store mod
 | 3 IPC & security | 1 | Tested |
 | 4 Launcher UI | 1 | Tested |
 | 5 Module SDK | 2, 3 | Tested (template + docs) |
-| 6 Runtime (Wasmtime) | 2, 3 | In development (host funcs, dispatch, caps, mem limits, 9 tests) |
+| 6 Runtime (Wasmtime) | 2, 3 | In development (host funcs, dispatch, lifecycle, caps, mem limits, crash handling, 10 tests) |
 | 7 App Store | 2, 3, 4 | Tested (desktop); device pending |
 | 8 Core applications | 5, 6, 7 | Implemented (desktop) |
 | 9 Utilities & games | 8 | Not started |
@@ -85,7 +85,7 @@ Testing: template builds and passes selftest.
 
 Goal: sandboxed module execution.
 Dependency: 2, 3.
-Status: In development (host funcs, dispatch hook, capabilities, memory limits, 9 tests).
+Status: In development (host funcs, dispatch bridge, lifecycle entry, capabilities, memory limits, crash handling, 10 runtime + 3 shell tests; wasm module migration blocked on missing wasm32 target).
 Tasks: Wasmtime integration, module format, lifecycle APIs, host APIs, resource limits, crash/timeout handling.
 Acceptance: module runs in sandbox with capability grants only.
 Testing: runtime integration tests.

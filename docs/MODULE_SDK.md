@@ -67,3 +67,8 @@ Memory and fuel limits are enforced by the store.
 
 Native cdylib modules (the current `mod/<id>` model) remain the shipping
 format; Wasm migration is in progress.
+
+Platform limitation: on Windows, wasmtime fuel exhaustion can abort the
+process rather than trap cleanly. The runtime records a `timed_out` flag when
+a trap message contains "fuel", but robust isolation may require running the
+module in a separate process. Documented deviation; not yet implemented.

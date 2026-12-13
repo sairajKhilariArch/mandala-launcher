@@ -4,6 +4,7 @@
 mod android;
 mod app;
 mod store;
+mod wasm_host;
 
 use anyhow::Context;
 use app::App;

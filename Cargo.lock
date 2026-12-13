@@ -3531,6 +3531,7 @@ dependencies = [
  "log",
  "mandala-core",
  "mandala-module-api",
+ "mandala-runtime",
  "mandala-ui",
  "ndk-context",
  "serde_json",

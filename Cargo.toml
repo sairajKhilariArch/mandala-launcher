@@ -43,6 +43,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 mandala-module-api = { path = "crates/mandala-module-api" }
 mandala-core = { path = "crates/mandala-core" }
 mandala-ui = { path = "crates/mandala-ui" }
+mandala-runtime = { path = "crates/mandala-runtime" }
 
 [profile.release]
 opt-level = 3
