@@ -9,6 +9,7 @@ members = [
     "crates/mandala-core",
     "crates/mandala-ui",
     "crates/mandala-shell",
+    "crates/mandala-runtime",
     "tools/mandala-sign",
     "tools/mandala-perf",
     "tools/mandala-android-probe",

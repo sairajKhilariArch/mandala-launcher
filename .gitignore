@@ -8,3 +8,4 @@
 /store-site/modules/
 /store-site/registry/
 Cargo.lock.bak
+/sdk/module-template/target

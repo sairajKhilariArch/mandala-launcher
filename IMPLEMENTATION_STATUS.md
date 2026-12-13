@@ -77,7 +77,7 @@ Evidence commands (all pass on the current `main`):
 | Module API crate | Implemented | `crates/mandala-module-api` |
 | Signing tool | Tested | `tools/mandala-sign` (6 tests) |
 | Module release workflow | Implemented | `.github/workflows/module.yml` |
-| SDK / docs / templates | Not started | no SDK crate or template dir |
+| SDK / docs / templates | Tested | `sdk/module-template` builds + tests; `docs/MODULE_SDK.md` |
 
 ## Core applications (14 module slots)
 
@@ -133,7 +133,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 - Wasmtime sandbox not implemented (native loader only).
 - Android device smoke test not run.
 - Trusted key provisioning on device not verified.
-- SDK, templates, and developer docs not started.
+- SDK templates and manifest spec now exist; signing tooling already in `tools/mandala-sign`.
 - Recents not persisted (in-memory only).
 - Icon packs, user profiles, saved workspaces not started.
 - AI is a client to an OpenAI-compatible endpoint; no local model.

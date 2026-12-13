@@ -13,7 +13,7 @@ requirements, current status. Adapted to this repo's module-per-branch store mod
 | 2 Application lifecycle | 1 | Tested |
 | 3 IPC & security | 1 | Tested |
 | 4 Launcher UI | 1 | Tested |
-| 5 Module SDK | 2, 3 | Not started |
+| 5 Module SDK | 2, 3 | Tested (template + docs) |
 | 6 Runtime (Wasmtime) | 2, 3 | Not started |
 | 7 App Store | 2, 3, 4 | Tested (desktop); device pending |
 | 8 Core applications | 5, 6, 7 | Implemented (desktop) |
@@ -71,8 +71,7 @@ Testing: ui tests, visual review on device.
 ## Phase 5 — Module SDK
 
 Goal: standard application development interface.
-Status: Not started.
-Tasks: SDK crate, templates, manifest spec, host API docs, packaging/signing tools.
+Status: Tested (template builds + tests; manifest spec + host API docs).
 Acceptance: a developer can build a module without reading launcher internals.
 Testing: template builds and passes selftest.
 
