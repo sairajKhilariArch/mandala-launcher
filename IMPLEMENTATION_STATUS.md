@@ -46,7 +46,7 @@ Evidence commands (all pass on the current `main`):
 | Native cdylib module loader (`libloading`) | Tested | `core/src/loader.rs`; selftest loads modules |
 | Capability ACL (in-process reference monitor) | Tested | `core/src/ipc_bus.rs` |
 | Ed25519 + SHA-256 gate on load | Tested | loader + store |
-| Wasmtime sandbox | Not started | native loader is the current model (documented deviation) |
+| Wasmtime sandbox | In development | `crates/mandala-runtime` skeleton: Engine, compile, Sandbox, run_module; 4 tests |
 | Process-per-module isolation | Not started | in-process by design; see `README_right_now.md` |
 
 ## Module store (`mandala-shell/src/store.rs`)
@@ -130,7 +130,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 
 ## Known gaps
 
-- Wasmtime sandbox not implemented (native loader only).
+- Wasmtime sandbox: skeleton crate exists; full module migration pending.
 - Android device smoke test not run.
 - Trusted key provisioning on device not verified.
 - SDK templates and manifest spec now exist; signing tooling already in `tools/mandala-sign`.

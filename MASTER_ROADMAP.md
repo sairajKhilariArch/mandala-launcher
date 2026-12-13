@@ -14,7 +14,7 @@ requirements, current status. Adapted to this repo's module-per-branch store mod
 | 3 IPC & security | 1 | Tested |
 | 4 Launcher UI | 1 | Tested |
 | 5 Module SDK | 2, 3 | Tested (template + docs) |
-| 6 Runtime (Wasmtime) | 2, 3 | Not started |
+| 6 Runtime (Wasmtime) | 2, 3 | In development (skeleton) |
 | 7 App Store | 2, 3, 4 | Tested (desktop); device pending |
 | 8 Core applications | 5, 6, 7 | Implemented (desktop) |
 | 9 Utilities & games | 8 | Not started |
@@ -78,7 +78,7 @@ Testing: template builds and passes selftest.
 ## Phase 6 — Runtime (Wasmtime)
 
 Goal: sandboxed module execution.
-Status: Not started.
+Status: In development (skeleton crate, 4 tests).
 Tasks: Wasmtime integration, module format, lifecycle APIs, host APIs, resource limits, crash/timeout handling.
 Acceptance: module runs in sandbox with capability grants only.
 Testing: runtime integration tests.
