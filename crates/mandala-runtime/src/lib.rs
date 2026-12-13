@@ -19,11 +19,19 @@ pub enum RuntimeError {
     Limit(String),
 }
 
+/// Host-side dispatch hook for IPC. The shell wires this to the ACL broker.
+pub trait HostDispatch: Send + Sync {
+    /// Send a message to a target module. Returns 0 on success, 1 if denied.
+    fn send(&self, target: i32, action: i32) -> i32;
+}
+
 /// State held in the wasmtime Store for a module instance.
 #[derive(Clone)]
 pub struct HostState {
     /// Capability grant: target ids this module may reach.
     pub allowed_targets: Vec<i32>,
+    /// Optional IPC dispatch hook (wired to the ACL broker by the host).
+    pub dispatch: Option<Arc<dyn HostDispatch>>,
     /// Resource limits (memory, tables, instances).
     pub limits: StoreLimits,
     /// Memory cap in bytes (enforced via limits).
@@ -38,6 +46,7 @@ impl Default for HostState {
     fn default() -> Self {
         Self {
             allowed_targets: Vec::new(),
+            dispatch: None,
             limits: StoreLimits::default(),
             memory_cap: 16 * 1024 * 1024,
             timed_out: false,
@@ -96,8 +105,10 @@ impl Runtime {
             .func_wrap(
                 "host",
                 "send",
-                |caller: Caller<'_, HostState>, target: i32, _action: i32| -> i32 {
-                    if caller.data().allowed_targets.contains(&target) {
+                |caller: Caller<'_, HostState>, target: i32, action: i32| -> i32 {
+                    if let Some(d) = &caller.data().dispatch {
+                        d.send(target, action)
+                    } else if caller.data().allowed_targets.contains(&target) {
                         0 // SEND_OK
                     } else {
                         1 // SEND_ACL_DENIED
@@ -272,6 +283,46 @@ mod tests {
         let res = run_module(&rt, &m, state, 10_000);
         // memory minimum exceeds cap -> instantiation must fail
         assert!(res.is_err());
+    }
+
+    struct MockDispatch {
+        allow: bool,
+    }
+    impl HostDispatch for MockDispatch {
+        fn send(&self, _target: i32, _action: i32) -> i32 {
+            if self.allow { 0 } else { 1 }
+        }
+    }
+
+    const DISPATCH_WAT: &str = r#"
+        (module
+          (import "host" "send" (func (param i32 i32) (result i32)))
+          (func (export "_start")
+            i32.const 9
+            i32.const 2
+            call 0
+            drop)
+        )
+    "#;
+
+    #[test]
+    fn dispatch_hook_used() {
+        let rt = Runtime::default();
+        let m = rt.compile(DISPATCH_WAT.as_bytes()).unwrap();
+        let mut state = HostState::default();
+        state.dispatch = Some(Arc::new(MockDispatch { allow: true }));
+        let out = run_module(&rt, &m, state, 10_000).unwrap();
+        assert!(!out.trapped);
+    }
+
+    #[test]
+    fn dispatch_denied_sets_no_trap() {
+        let rt = Runtime::default();
+        let m = rt.compile(DISPATCH_WAT.as_bytes()).unwrap();
+        let mut state = HostState::default();
+        state.dispatch = Some(Arc::new(MockDispatch { allow: false }));
+        let out = run_module(&rt, &m, state, 10_000).unwrap();
+        assert!(!out.trapped);
     }
 
     #[test]

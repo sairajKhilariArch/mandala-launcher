@@ -46,7 +46,7 @@ Evidence commands (all pass on the current `main`):
 | Native cdylib module loader (`libloading`) | Tested | `core/src/loader.rs`; selftest loads modules |
 | Capability ACL (in-process reference monitor) | Tested | `core/src/ipc_bus.rs` |
 | Ed25519 + SHA-256 gate on load | Tested | loader + store |
-| Wasmtime sandbox | In development | `crates/mandala-runtime`: Engine, compile, Sandbox, host funcs, capabilities, memory limits, run_module; 7 tests |
+| Wasmtime sandbox | In development | `crates/mandala-runtime`: Engine, compile, Sandbox, host funcs, dispatch hook, capabilities, memory limits, run_module; 9 tests |
 | Process-per-module isolation | Not started | in-process by design; see `README_right_now.md` |
 
 ## Module store (`mandala-shell/src/store.rs`)

@@ -49,3 +49,21 @@ command-bar verbs. Replies are JSON `{"ok": bool, "text": string}`.
 See `docs/module-store.md`: build, sign with `mandala-sign`, push a tag
 `<id>/v<semver>` from the `mod/<id>` branch. The workflow publishes to the
 `store` branch.
+
+## Wasm runtime (Phase 6, in development)
+
+The `mandala-runtime` crate (Wasmtime) runs modules in a sandbox with fuel and
+memory limits and capability-gated host functions.
+
+Entry points (tried in order): `_start`, then `main`. A module must export at
+least one. Host imports live under the `host` module:
+
+- `host.log(value: i32) -> ()`
+- `host.allowed(target: i32) -> i32` (1 = granted, 0 = denied)
+- `host.send(target: i32, action: i32) -> i32` (0 = SEND_OK, 1 = SEND_ACL_DENIED)
+
+Capability grants and IPC dispatch are wired by the host via `HostState`.
+Memory and fuel limits are enforced by the store.
+
+Native cdylib modules (the current `mod/<id>` model) remain the shipping
+format; Wasm migration is in progress.
