@@ -148,8 +148,8 @@ Testing: storage + assistant tests.
 
 Goal: diagnostics and resource management.
 Dependency: 1.
-Status: Partial.
-Tasks: CPU/mem monitoring, resource limits, crash reporting, logging.
+Status: Partial (CPU ticks + RSS parsing, crash log hook added; long-running stability untested).
+Tasks: CPU/mem monitoring (ticks + RSS), resource limits, crash reporting (panic hook), logging.
 Acceptance: monitor reports real metrics; crashes do not kill the launcher.
 Testing: long-running stability tests.
 

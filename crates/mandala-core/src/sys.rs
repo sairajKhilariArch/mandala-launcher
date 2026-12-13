@@ -25,6 +25,29 @@ pub fn parse_vm_rss(status: &str) -> Option<u64> {
     })
 }
 
+/// Cumulative CPU time of the current process in clock ticks (utime + stime),
+/// where the OS exposes it. Linux: parsed from `/proc/self/stat`.
+/// Parse `utime + stime` from the text of `/proc/self/stat`.
+pub fn parse_cpu_ticks(stat: &str) -> Option<u64> {
+    let after = stat.rsplit_once(')')?.1;
+    let fields: Vec<&str> = after.split_whitespace().collect();
+    let utime: u64 = fields.get(11)?.parse().ok()?;
+    let stime: u64 = fields.get(12)?.parse().ok()?;
+    Some(utime + stime)
+}
+
+pub fn process_cpu_ticks() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+        parse_cpu_ticks(&stat)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 /// Peak RSS (`VmHWM`) in KiB, where available.
 pub fn process_peak_rss_kb() -> Option<u64> {
     #[cfg(target_os = "linux")]
@@ -44,6 +67,15 @@ pub fn process_peak_rss_kb() -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_cpu_ticks() {
+        // comm with spaces/parens, then fields; utime=100 stime=50
+        // utime=100 stime=50 at indices 11,12 after ')'
+        let sample = "1234 (my (proc)) S 1 2 3 4 5 6 7 8 9 10 100 50 13 14 15 16 17 18 19 20";
+        assert_eq!(parse_cpu_ticks(sample), Some(150));
+        assert_eq!(parse_cpu_ticks("no closing paren"), None);
+    }
 
     #[test]
     fn parses_vm_rss_lines() {

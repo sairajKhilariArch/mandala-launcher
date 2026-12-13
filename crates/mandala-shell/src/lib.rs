@@ -36,6 +36,24 @@ fn load_trust(paths: &HostPaths) -> anyhow::Result<TrustStore> {
 
 /// Ids of every signed module binary sitting in `modules/` right now — the
 /// panels compose from this list (they are app holders, not permanent apps).
+/// Install a panic hook that appends crash info to `<home>/crash.log`.
+/// Best-effort: failures are logged but never panic.
+pub fn install_crash_handler(home: &std::path::Path) {
+    let home = home.to_path_buf();
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let path = home.join("crash.log");
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(f, "{}", info);
+        }
+        log::error!("panic: {info}");
+    }));
+}
+
 pub(crate) fn installed_module_ids(paths: &HostPaths) -> Vec<String> {
     let ext = std::env::consts::DLL_EXTENSION;
     let mut ids: Vec<String> = std::fs::read_dir(paths.modules_dir())
@@ -365,6 +383,7 @@ fn android_main(app: slint::android::AndroidApp) {
         );
         return;
     };
+    install_crash_handler(&root);
     if let Err(e) = run(HostPaths::new(root)) {
         log::error!("mandala exited with error: {e:#}");
     }

@@ -121,7 +121,7 @@ Note: modules live on `mod/<id>` branches and are installed from the store;
 |---|---|---|
 | Perf tool | Implemented | `tools/mandala-perf` |
 | Cold boot / RSS targets | In development | `docs/performance.md` (targets not met by GUI stack) |
-| Crash reporting / logging | Partial | env_logger |
+| Crash reporting / logging | Partial | env_logger; panic hook writes `<home>/crash.log` (`install_crash_handler`); CPU ticks + RSS parsing in `sys.rs` (2 tests) |
 
 ## CI/CD
 
