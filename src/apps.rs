@@ -386,6 +386,26 @@ mod platform {
         })
     }
 
+    pub fn open_notifications() -> Result<(), String> {
+        with_activity(|env, activity| {
+            let service_name = env
+                .new_string("statusbar")
+                .map_err(|error| format!("Service: {error}"))?;
+            let service = env
+                .call_method(
+                    activity,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[jni::objects::JValue::Object(&service_name)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Service: {error}"))?;
+            env.call_method(&service, "expandNotificationsPanel", "()V", &[])
+                .map_err(|error| format!("Notifications: {error}"))?;
+            Ok(())
+        })
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         with_activity(|env, activity| {
             let dir = env
@@ -403,7 +423,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, data_dir};
+pub use platform::{launch, list, settings, open_notifications, data_dir};
 
 /// Load the set of pinned package names from disk.
 pub fn load_pinned() -> HashSet<String> {

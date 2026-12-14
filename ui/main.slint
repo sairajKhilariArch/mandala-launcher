@@ -83,6 +83,7 @@ export component MainWindow inherits Window {
     in-out property <string> query;
     in property <bool> show-hidden: false;
     in property <int> hidden-count: 0;
+    in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
     callback search(text: string);
@@ -90,6 +91,7 @@ export component MainWindow inherits Window {
     callback pin(package: string);
     callback hide-app(package: string);
     callback toggle-hidden();
+    callback open-notifications();
 
     title: "Mandala";
     preferred-width: 400px;
@@ -171,6 +173,19 @@ export component MainWindow inherits Window {
             MandalaMark {
                 x: parent.width - 28px - self.width;
                 y: 40px;
+            }
+            clock-touch := TouchArea {
+                moved => {
+                    if !root.gesture-fired && self.mouse-y - self.pressed-y > 40px {
+                        root.gesture-fired = true;
+                        root.open-notifications();
+                    }
+                }
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                        root.gesture-fired = false;
+                    }
+                }
             }
         }
 
