@@ -9,3 +9,5 @@
 /store-site/registry/
 Cargo.lock.bak
 /sdk/module-template/target
+# local development notes
+/DEVELOPMENT.md

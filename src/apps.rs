@@ -52,6 +52,11 @@ mod platform {
         Ok(())
     }
 
+    pub fn open_notifications() -> Result<(), String> {
+        eprintln!("desktop preview: would open notifications");
+        Ok(())
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         std::env::current_dir().ok()
     }
@@ -424,6 +429,66 @@ pub fn save_pinned(pinned: &HashSet<String>) -> Result<(), String> {
         let contents = pinned.iter().cloned().collect::<Vec<_>>().join("\n");
         std::fs::write(dir.join("pinned.txt"), contents)
             .map_err(|error| format!("Could not save pinned apps: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Load the set of hidden package names from disk.
+pub fn load_hidden() -> HashSet<String> {
+    let mut set = HashSet::new();
+    if let Some(dir) = data_dir() {
+        let path = dir.join("hidden.txt");
+        if let Ok(contents) = std::fs::read_to_string(&path) {
+            for line in contents.lines() {
+                let line = line.trim();
+                if !line.is_empty() {
+                    set.insert(line.to_string());
+                }
+            }
+        }
+    }
+    set
+}
+
+/// Save the set of hidden package names to disk.
+pub fn save_hidden(hidden: &HashSet<String>) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let contents = hidden.iter().cloned().collect::<Vec<_>>().join("\n");
+        std::fs::write(dir.join("hidden.txt"), contents)
+            .map_err(|error| format!("Could not save hidden apps: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Load the recently used package names (most recent first).
+pub fn load_recents() -> Vec<String> {
+    let mut list = Vec::new();
+    let mut seen = HashSet::new();
+    if let Some(dir) = data_dir() {
+        let path = dir.join("recents.txt");
+        if let Ok(contents) = std::fs::read_to_string(&path) {
+            for line in contents.lines() {
+                let line = line.trim();
+                if !line.is_empty() && seen.insert(line.to_string()) {
+                    list.push(line.to_string());
+                }
+            }
+        }
+    }
+    if list.len() > 6 {
+        list.truncate(6);
+    }
+    list
+}
+
+/// Save the recently used package names (most recent first).
+pub fn save_recents(recents: &[String]) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let contents = recents.join("\n");
+        std::fs::write(dir.join("recents.txt"), contents)
+            .map_err(|error| format!("Could not save recent apps: {error}"))?;
     }
     Ok(())
 }

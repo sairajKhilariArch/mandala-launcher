@@ -7,7 +7,7 @@ mod apps;
 use apps::AppData;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -36,13 +36,62 @@ fn letter_for(label: &str) -> SharedString {
         .into()
 }
 
-fn to_entry(app: &AppData, pinned: &HashSet<String>) -> AppEntry {
+fn to_entry(
+    app: &AppData,
+    pinned: &HashSet<String>,
+    hidden: &HashSet<String>,
+    is_header: bool,
+) -> AppEntry {
     AppEntry {
         package_id: app.package.as_str().into(),
         label: app.label.as_str().into(),
         letter: letter_for(&app.label),
         tint: tint_for(&app.package),
         pinned: pinned.contains(&app.package),
+        hidden: hidden.contains(&app.package),
+        is_header: is_header,
+    }
+}
+
+/// Guess a category for an app from its package name and label.
+fn category_for(app: &AppData) -> &'static str {
+    let text = format!("{} {}", app.package, app.label).to_lowercase();
+    let social = ["social", "chat", "message", "whatsapp", "telegram", "signal", "facebook", "instagram", "twitter", "tiktok", "discord", "slack", "mail", "gmail", "email", "contact"];
+    let media = ["music", "video", "photo", "gallery", "camera", "youtube", "netflix", "spotify", "player", "media", "image", "podcast"];
+    let games = ["game", "play"];
+    let tools = ["settings", "calculator", "calendar", "clock", "file", "document", "browser", "chrome", "maps", "weather", "notes", "tool", "utility", "store", "wallet"];
+    for word in &social {
+        if text.contains(word) {
+            return "Social";
+        }
+    }
+    for word in &media {
+        if text.contains(word) {
+            return "Media";
+        }
+    }
+    for word in &games {
+        if text.contains(word) {
+            return "Games";
+        }
+    }
+    for word in &tools {
+        if text.contains(word) {
+            return "Tools";
+        }
+    }
+    "Other"
+}
+
+fn header_entry(name: &str) -> AppEntry {
+    AppEntry {
+        package_id: "".into(),
+        label: name.into(),
+        letter: "".into(),
+        tint: slint::Color::from_argb_u8(0, 0, 0, 0),
+        pinned: false,
+        hidden: false,
+        is_header: true,
     }
 }
 
@@ -51,21 +100,66 @@ fn apply_filter(
     ui: &MainWindow,
     all: &Rc<RefCell<Vec<AppData>>>,
     pinned: &Rc<RefCell<HashSet<String>>>,
+    hidden: &Rc<RefCell<HashSet<String>>>,
 ) {
     let query = ui.get_query().to_lowercase();
+    let show_hidden = ui.get_show_hidden();
     let all = all.borrow();
     let pinned = pinned.borrow();
-    let mut entries: Vec<AppEntry> = all
+    let hidden = hidden.borrow();
+    let filtered: Vec<&AppData> = all
         .iter()
-        .filter(|app| query.is_empty() || app.label.to_lowercase().contains(&query))
-        .map(|app| to_entry(app, &pinned))
+        .filter(|app| {
+            if !show_hidden && hidden.contains(&app.package) {
+                return false;
+            }
+            query.is_empty() || app.label.to_lowercase().contains(&query)
+        })
         .collect();
-    entries.sort_by(|a, b| {
-        if a.pinned != b.pinned {
-            return b.pinned.cmp(&a.pinned);
+
+    let mut entries: Vec<AppEntry> = Vec::new();
+    if !query.is_empty() {
+        let mut flat: Vec<AppEntry> = filtered
+            .iter()
+            .map(|app| to_entry(app, &pinned, &hidden, false))
+            .collect();
+        flat.sort_by(|a, b| {
+            if a.pinned != b.pinned {
+                return b.pinned.cmp(&a.pinned);
+            }
+            a.label.to_lowercase().cmp(&b.label.to_lowercase())
+        });
+        entries = flat;
+    } else {
+        let pinned_apps: Vec<&AppData> =
+            filtered.iter().filter(|a| pinned.contains(&a.package)).copied().collect();
+        if !pinned_apps.is_empty() {
+            entries.push(header_entry("Pinned"));
+            for app in &pinned_apps {
+                entries.push(to_entry(app, &pinned, &hidden, false));
+            }
         }
-        a.label.to_lowercase().cmp(&b.label.to_lowercase())
-    });
+        let mut by_cat: BTreeMap<&str, Vec<&AppData>> = BTreeMap::new();
+        for app in &filtered {
+            if pinned.contains(&app.package) {
+                continue;
+            }
+            let cat = category_for(app);
+            by_cat.entry(cat).or_default().push(*app);
+        }
+        for (cat, apps) in &by_cat {
+            if apps.is_empty() {
+                continue;
+            }
+            entries.push(header_entry(cat));
+            let mut sorted = apps.clone();
+            sorted.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+            for app in sorted {
+                entries.push(to_entry(app, &pinned, &hidden, false));
+            }
+        }
+    }
+    ui.set_hidden_count(hidden.len() as i32);
     let none = entries.is_empty();
     ui.set_apps(ModelRc::new(VecModel::from(entries)));
     if none {
@@ -80,10 +174,31 @@ fn apply_filter(
     }
 }
 
+/// Rebuild the "recently used" row from the stored package list.
+fn apply_recents(
+    ui: &MainWindow,
+    all: &Rc<RefCell<Vec<AppData>>>,
+    recents: &Rc<RefCell<Vec<String>>>,
+) {
+    let all = all.borrow();
+    let recents = recents.borrow();
+    let empty_pinned = HashSet::new();
+    let empty_hidden = HashSet::new();
+    let mut entries: Vec<AppEntry> = Vec::new();
+    for package in recents.iter() {
+        if let Some(app) = all.iter().find(|a| a.package == *package) {
+            entries.push(to_entry(app, &empty_pinned, &empty_hidden, false));
+        }
+    }
+    ui.set_recents(ModelRc::new(VecModel::from(entries)));
+}
+
 fn reload(
     ui: &MainWindow,
     all: &Rc<RefCell<Vec<AppData>>>,
     pinned: &Rc<RefCell<HashSet<String>>>,
+    hidden: &Rc<RefCell<HashSet<String>>>,
+    recents: &Rc<RefCell<Vec<String>>>,
 ) {
     match apps::list() {
         Ok(list) => {
@@ -96,7 +211,8 @@ fn reload(
             ui.set_empty_text("Could not read installed apps.".into());
         }
     }
-    apply_filter(ui, all, pinned);
+    apply_filter(ui, all, pinned, hidden);
+    apply_recents(ui, all, recents);
 }
 
 fn start_clock(ui: &MainWindow) -> slint::Timer {
@@ -123,14 +239,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let all: Rc<RefCell<Vec<AppData>>> = Rc::new(RefCell::new(Vec::new()));
     let pinned: Rc<RefCell<HashSet<String>>> =
         Rc::new(RefCell::new(apps::load_pinned()));
+    let hidden: Rc<RefCell<HashSet<String>>> =
+        Rc::new(RefCell::new(apps::load_hidden()));
+    let recents: Rc<RefCell<Vec<String>>> =
+        Rc::new(RefCell::new(apps::load_recents()));
 
     {
         let weak = ui.as_weak();
         let all = all.clone();
         let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        let recents = recents.clone();
         ui.on_refresh(move || {
             if let Some(ui) = weak.upgrade() {
-                reload(&ui, &all, &pinned);
+                reload(&ui, &all, &pinned, &hidden, &recents);
             }
         });
     }
@@ -150,20 +272,34 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         let all = all.clone();
         let pinned = pinned.clone();
+        let hidden = hidden.clone();
         ui.on_search(move |_text| {
             if let Some(ui) = weak.upgrade() {
-                apply_filter(&ui, &all, &pinned);
+                apply_filter(&ui, &all, &pinned, &hidden);
             }
         });
     }
     {
         let weak = ui.as_weak();
+        let all = all.clone();
+        let recents = recents.clone();
         ui.on_launch(move |package| {
             if let Some(ui) = weak.upgrade() {
-                if let Err(error) = apps::launch(package.as_str()) {
+                let package = package.to_string();
+                if let Err(error) = apps::launch(&package) {
                     ui.set_status(error.into());
                 } else {
+                    {
+                        let mut list = recents.borrow_mut();
+                        list.retain(|p| p != &package);
+                        list.insert(0, package);
+                        if list.len() > 6 {
+                            list.truncate(6);
+                        }
+                        let _ = apps::save_recents(&list);
+                    }
                     ui.set_status("".into());
+                    apply_recents(&ui, &all, &recents);
                 }
             }
         });
@@ -172,6 +308,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         let all = all.clone();
         let pinned = pinned.clone();
+        let hidden = hidden.clone();
         ui.on_pin(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
@@ -184,12 +321,47 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                     let _ = apps::save_pinned(&set);
                 }
-                apply_filter(&ui, &all, &pinned);
+                apply_filter(&ui, &all, &pinned, &hidden);
             }
         });
     }
 
-    reload(&ui, &all, &pinned);
+    {
+        let weak = ui.as_weak();
+        let all = all.clone();
+        let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        ui.on_hide_app(move |package| {
+            if let Some(ui) = weak.upgrade() {
+                let package = package.to_string();
+                {
+                    let mut set = hidden.borrow_mut();
+                    if set.contains(&package) {
+                        set.remove(&package);
+                    } else {
+                        set.insert(package);
+                    }
+                    let _ = apps::save_hidden(&set);
+                }
+                apply_filter(&ui, &all, &pinned, &hidden);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let all = all.clone();
+        let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        ui.on_toggle_hidden(move || {
+            if let Some(ui) = weak.upgrade() {
+                let current = ui.get_show_hidden();
+                ui.set_show_hidden(!current);
+                apply_filter(&ui, &all, &pinned, &hidden);
+            }
+        });
+    }
+
+    reload(&ui, &all, &pinned, &hidden, &recents);
     let _clock = start_clock(&ui);
     ui.run()
 }

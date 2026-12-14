@@ -6,6 +6,8 @@ export struct AppEntry {
     letter: string,
     tint: color,
     pinned: bool,
+    hidden: bool,
+    is-header: bool,
 }
 
 component MandalaMark inherits Rectangle {
@@ -73,16 +75,21 @@ component MandalaMark inherits Rectangle {
 
 export component MainWindow inherits Window {
     in property <[AppEntry]> apps;
+    in property <[AppEntry]> recents;
     in property <string> clock-text: "00:00";
     in property <string> date-text: "";
     in property <string> status;
     in property <string> empty-text: "No apps found";
     in-out property <string> query;
+    in property <bool> show-hidden: false;
+    in property <int> hidden-count: 0;
     callback launch(package: string);
     callback refresh();
     callback search(text: string);
     callback settings();
     callback pin(package: string);
+    callback hide-app(package: string);
+    callback toggle-hidden();
 
     title: "Mandala";
     preferred-width: 400px;
@@ -203,6 +210,70 @@ export component MainWindow inherits Window {
             }
         }
 
+        // Recently used
+        if root.recents.length > 0: Rectangle {
+            height: 74px;
+            VerticalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                Text {
+                    text: "RECENT";
+                    color: #56565f;
+                    font-size: 10px;
+                    letter-spacing: 2px;
+                }
+                ScrollView {
+                    height: 44px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for app in root.recents: Rectangle {
+                            width: 128px;
+                            height: 40px;
+                            border-radius: 12px;
+                            background: recent-touch.pressed ? #1c1c24 : #0f0f14;
+                            border-width: 1px;
+                            border-color: #1b1b22;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 7px;
+                                    background: app.tint;
+                                    Text {
+                                        text: app.letter;
+                                        color: #0b0b0e;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: app.label;
+                                    color: #e8e5ee;
+                                    font-size: 12px;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            recent-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.launch(app.package-id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Installed apps
         Rectangle {
             vertical-stretch: 1;
@@ -222,16 +293,16 @@ export component MainWindow inherits Window {
                     spacing: 8px;
 
                     for app in root.apps: Rectangle {
-                        height: 60px;
+                        height: app.is-header ? 28px : 60px;
                         border-radius: 17px;
-                        background: touch.pressed ? #1c1c24 : #0f0f14;
+                        background: app.is-header ? transparent : (touch.pressed ? #1c1c24 : #0f0f14);
 
                         HorizontalLayout {
                             padding-left: 12px;
                             padding-right: 16px;
                             spacing: 14px;
 
-                            Rectangle {
+                            if !app.is-header: Rectangle {
                                 width: 36px;
                                 height: 36px;
                                 border-radius: 11px;
@@ -247,13 +318,15 @@ export component MainWindow inherits Window {
                             }
                             Text {
                                 text: app.label;
-                                color: #e8e5ee;
-                                font-size: 15px;
+                                color: app.is-header ? #d8b26a : #e8e5ee;
+                                font-size: app.is-header ? 11px : 15px;
+                                font-weight: app.is-header ? 600 : 400;
+                                letter-spacing: app.is-header ? 2px : 0px;
                                 horizontal-stretch: 1;
                                 vertical-alignment: center;
                                 overflow: elide;
                             }
-                            Rectangle {
+                            if !app.is-header: Rectangle {
                                 width: 30px;
                                 height: 30px;
                                 border-radius: 15px;
@@ -272,7 +345,26 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            Text {
+                            if !app.is-header: Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 15px;
+                                background: hide-touch.pressed ? #1c1c24 : transparent;
+                                Text {
+                                    text: app.hidden ? "⊘" : "⊘";
+                                    color: #4b4b56;
+                                    font-size: 14px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                hide-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.hide-app(app.package-id);
+                                    }
+                                }
+                            }
+                            if !app.is-header: Text {
                                 text: "›";
                                 color: #4b4b56;
                                 font-size: 18px;
@@ -281,9 +373,12 @@ export component MainWindow inherits Window {
                         }
 
                         touch := TouchArea {
-                            mouse-cursor: pointer;
+                            enabled: !app.is-header;
+                            mouse-cursor: app.is-header ? default : pointer;
                             clicked => {
-                                root.launch(app.package-id);
+                                if !app.is-header {
+                                    root.launch(app.package-id);
+                                }
                             }
                         }
                     }
@@ -313,6 +408,28 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
+            }
+            if root.hidden-count > 0: Rectangle {
+                width: 96px;
+                height: 32px;
+                border-radius: 16px;
+                background: hidden-touch.pressed ? #1c1c24 : transparent;
+                border-width: 1px;
+                border-color: #1b1b22;
+                Text {
+                    text: root.show-hidden ? "HIDE LIST" : "HIDDEN (\{root.hidden-count})";
+                    color: #8a8a96;
+                    font-size: 10px;
+                    letter-spacing: 1px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                hidden-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.toggle-hidden();
+                    }
+                }
             }
             Rectangle {
                 width: 88px;
