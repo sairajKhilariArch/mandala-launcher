@@ -907,11 +907,10 @@ mod tests {
     #[test]
     fn recents_track_opened_modules_deduped_and_capped() {
         let mut s = st();
-        reduce(&mut s, Action::InstalledChanged(vec![
-            "app-notes".into(),
-            "app-zzz".into(),
-            "app-aaa".into(),
-        ]));
+        reduce(
+            &mut s,
+            Action::InstalledChanged(vec!["app-notes".into(), "app-zzz".into(), "app-aaa".into()]),
+        );
         reduce(&mut s, Action::OpenSlot("app-notes".into()));
         reduce(&mut s, Action::OpenSlot("app-zzz".into()));
         reduce(&mut s, Action::OpenSlot("app-notes".into())); // duplicate
@@ -932,7 +931,12 @@ mod tests {
         s.active_module = Some("app-notes".into());
         let fx = reduce(&mut s, Action::UninstallModule("app-notes".into()));
         assert_eq!(s.active_module, None);
-        assert_eq!(fx, vec![Effect::UninstallModule { id: "app-notes".into() }]);
+        assert_eq!(
+            fx,
+            vec![Effect::UninstallModule {
+                id: "app-notes".into()
+            }]
+        );
     }
 
     #[test]

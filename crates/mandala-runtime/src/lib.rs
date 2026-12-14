@@ -206,7 +206,6 @@ pub fn run_module(
     run_entry(runtime, module, state, fuel, None)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,7 +311,11 @@ mod tests {
     }
     impl HostDispatch for MockDispatch {
         fn send(&self, _target: i32, _action: i32) -> i32 {
-            if self.allow { 0 } else { 1 }
+            if self.allow {
+                0
+            } else {
+                1
+            }
         }
     }
 

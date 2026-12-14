@@ -302,15 +302,8 @@ impl App {
                 let installed = crate::installed_module_ids(self.host.paths());
                 let rows = self.store.rows(&self.host);
                 self.dispatch(Action::InstalledChanged(installed));
-                self.dispatch(Action::StoreCatalog {
-                    rows,
-                    note: None,
-                });
-                self.dispatch(Action::Notice(if ok {
-                    msg
-                } else {
-                    format!("! {msg}")
-                }));
+                self.dispatch(Action::StoreCatalog { rows, note: None });
+                self.dispatch(Action::Notice(if ok { msg } else { format!("! {msg}") }));
             }
             Effect::ExitPlatform => {
                 // The only path that closes Mandala itself (the Exit button):

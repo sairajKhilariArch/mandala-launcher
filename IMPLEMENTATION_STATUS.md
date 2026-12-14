@@ -5,8 +5,8 @@ Implemented / Integrated / Tested / Verified / Complete.
 
 Evidence commands (all pass on the current `main`):
 - `cargo build --workspace`
-- `cargo test --workspace` (14 suites, 0 failures: core 107, shell 12, sign 6,
-  plus ui/perf/probe)
+- `cargo test --workspace` (16 suites, 0 failures: core 110, shell 16, sign 6,
+  runtime 10, module-api 3, ui 2)
 - `cargo clippy --workspace --all-targets` (no errors; 2 pre-existing style warnings)
 - `mandala-shell --selftest` (0 modules on a clean home, 14 slots)
 
@@ -15,7 +15,7 @@ Evidence commands (all pass on the current `main`):
 | Component | Status | Evidence |
 |---|---|---|
 | Rust workspace core | Complete | `crates/mandala-core`; builds and tests pass |
-| Unidirectional state machine (`Action`/`Effect`/`AppState`) | Tested | `core/src/state.rs`; 107 tests |
+| Unidirectional state machine (`Action`/`Effect`/`AppState`) | Tested | `core/src/state.rs`; 110 tests (core crate) |
 | 15-slot matrix compose (`slots`) | Tested | `core/src/slots.rs` |
 | Command grammar / fuzzy app search | Tested | `core/src/command.rs` |
 | Theme engine (JSON parse + resolve) | Tested | `core/src/theme.rs`; 21 builtin manifests pass WCAG AA |

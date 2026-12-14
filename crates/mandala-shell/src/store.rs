@@ -537,10 +537,7 @@ mod tests {
         // Reinstall (same binary) must not wipe data/.
         let (ok, msg) = store.install(&host, "app-notes");
         assert!(ok, "{msg}");
-        assert_eq!(
-            std::fs::read(dd.join("state.txt")).unwrap(),
-            b"keep me"
-        );
+        assert_eq!(std::fs::read(dd.join("state.txt")).unwrap(), b"keep me");
     }
 
     fn uninstall_removes_files() {

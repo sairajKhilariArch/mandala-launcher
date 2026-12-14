@@ -41,9 +41,9 @@ impl HostDispatch for WasmHostDispatch {
             .broker
             .envelope(&self.sender, target_id, &action_str, "");
         match self.broker.try_dispatch(env) {
-            Ok(()) => 0, // SEND_OK
+            Ok(()) => 0,                                               // SEND_OK
             Err(mandala_core::MandalaError::AclViolation { .. }) => 1, // SEND_ACL_DENIED
-            Err(_) => 2, // SEND_QUEUE_FULL
+            Err(_) => 2,                                               // SEND_QUEUE_FULL
         }
     }
 }

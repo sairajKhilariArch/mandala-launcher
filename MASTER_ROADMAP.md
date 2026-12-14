@@ -43,7 +43,7 @@ Dependency: Baseline.
 Status: Complete.
 Tasks: workspace, core crate, state machine, slots, command grammar, theme.
 Acceptance: core compiles and tests pass.
-Testing: core unit tests (107).
+Testing: core unit tests (110).
 
 ## Phase 2 — Application lifecycle
 

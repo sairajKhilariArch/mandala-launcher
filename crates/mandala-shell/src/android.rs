@@ -84,23 +84,47 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
             .map_err(|e| format!("jni: {e}"))?;
         let jtitle = env.new_string(title).map_err(|e| format!("jni: {e}"))?;
         let jtext = env.new_string(text).map_err(|e| format!("jni: {e}"))?;
-        env.call_method(&builder, "setContentTitle", "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;", &[JValue::Object(jtitle.into())])
-            .map_err(|e| format!("jni: {e}"))?;
-        env.call_method(&builder, "setContentText", "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;", &[JValue::Object(jtext.into())])
-            .map_err(|e| format!("jni: {e}"))?;
+        env.call_method(
+            &builder,
+            "setContentTitle",
+            "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
+            &[JValue::Object(jtitle.into())],
+        )
+        .map_err(|e| format!("jni: {e}"))?;
+        env.call_method(
+            &builder,
+            "setContentText",
+            "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
+            &[JValue::Object(jtext.into())],
+        )
+        .map_err(|e| format!("jni: {e}"))?;
         // small icon: android.R.drawable.ic_dialog_info
-        let r_cls = env.find_class("android/R$drawable").map_err(|e| format!("jni: {e}"))?;
-        let icon = env.get_static_field(r_cls, "ic_dialog_info", "I").map_err(|e| format!("jni: {e}"))?;
-        env.call_method(&builder, "setSmallIcon", "(I)Landroid/app/Notification$Builder;", &[icon])
+        let r_cls = env
+            .find_class("android/R$drawable")
             .map_err(|e| format!("jni: {e}"))?;
+        let icon = env
+            .get_static_field(r_cls, "ic_dialog_info", "I")
+            .map_err(|e| format!("jni: {e}"))?;
+        env.call_method(
+            &builder,
+            "setSmallIcon",
+            "(I)Landroid/app/Notification$Builder;",
+            &[icon],
+        )
+        .map_err(|e| format!("jni: {e}"))?;
         let notif = env
             .call_method(&builder, "build", "()Landroid/app/Notification;", &[])
             .map_err(|e| format!("jni: {e}"))?
             .l()
             .map_err(|e| format!("jni: {e}"))?;
         // notify with id 1
-        env.call_method(&nm, "notify", "(ILandroid/app/Notification;)V", &[JValue::Int(1), JValue::Object(notif)])
-            .map_err(|e| format!("jni: {e}"))?;
+        env.call_method(
+            &nm,
+            "notify",
+            "(ILandroid/app/Notification;)V",
+            &[JValue::Int(1), JValue::Object(notif)],
+        )
+        .map_err(|e| format!("jni: {e}"))?;
         let _ = nm_cls;
         Ok(())
     })
