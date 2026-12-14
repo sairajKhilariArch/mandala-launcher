@@ -1,0 +1,292 @@
+import { ScrollView } from "std-widgets.slint";
+
+export struct AppEntry {
+    package-id: string,
+    label: string,
+    letter: string,
+    tint: color,
+}
+
+component MandalaMark inherits Rectangle {
+    width: 88px;
+    height: 88px;
+    background: transparent;
+
+    Rectangle {
+        width: 88px;
+        height: 88px;
+        border-radius: 44px;
+        border-width: 1px;
+        border-color: #2b2721;
+    }
+    Rectangle {
+        x: 17px;
+        y: 17px;
+        width: 54px;
+        height: 54px;
+        border-radius: 27px;
+        border-width: 1px;
+        border-color: #4a3e2c;
+    }
+    Rectangle {
+        x: 35px;
+        y: 35px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #d8b26a;
+    }
+    Rectangle {
+        x: 43px;
+        y: 2px;
+        width: 2px;
+        height: 10px;
+        border-radius: 1px;
+        background: #d8b26a;
+    }
+    Rectangle {
+        x: 43px;
+        y: 76px;
+        width: 2px;
+        height: 10px;
+        border-radius: 1px;
+        background: #d8b26a;
+    }
+    Rectangle {
+        x: 2px;
+        y: 43px;
+        width: 10px;
+        height: 2px;
+        border-radius: 1px;
+        background: #d8b26a;
+    }
+    Rectangle {
+        x: 76px;
+        y: 43px;
+        width: 10px;
+        height: 2px;
+        border-radius: 1px;
+        background: #d8b26a;
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <[AppEntry]> apps;
+    in property <string> clock-text: "00:00";
+    in property <string> date-text: "";
+    in property <string> status;
+    in property <string> empty-text: "No apps found";
+    in-out property <string> query;
+    callback launch(package: string);
+    callback refresh();
+    callback search(text: string);
+
+    title: "Mandala";
+    width: 400px;
+    height: 860px;
+    background: @linear-gradient(180deg, #0c0c11 0%, #08080a 55%, #08080a 100%);
+
+    VerticalLayout {
+        padding-top: 42px;
+        padding-bottom: 16px;
+        spacing: 0px;
+
+        // Brand row
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            alignment: space-between;
+            Text {
+                text: "MANDALA";
+                color: #d8b26a;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 4px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
+                color: #56565f;
+                font-size: 10px;
+                letter-spacing: 2px;
+                vertical-alignment: center;
+            }
+        }
+
+        // Clock, date and mark
+        Rectangle {
+            height: 132px;
+            Text {
+                x: 28px;
+                y: 16px;
+                text: root.clock-text;
+                color: #f4f1e9;
+                font-size: 66px;
+                font-weight: 200;
+                letter-spacing: -2px;
+            }
+            Text {
+                x: 30px;
+                y: 96px;
+                text: root.date-text;
+                color: #8a8a96;
+                font-size: 12px;
+                letter-spacing: 2px;
+            }
+            MandalaMark {
+                x: parent.width - 28px - self.width;
+                y: 26px;
+            }
+        }
+
+        // Search
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 14px;
+            Rectangle {
+                height: 44px;
+                border-radius: 14px;
+                background: #101015;
+                border-width: 1px;
+                border-color: #1b1b22;
+
+                TextInput {
+                    x: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height;
+                    text <=> root.query;
+                    color: #ece9f1;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    edited => {
+                        root.search(self.text);
+                    }
+                }
+                if root.query == "": Text {
+                    x: 16px;
+                    y: 0px;
+                    height: parent.height;
+                    text: "Search apps";
+                    color: #55555f;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Installed apps
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+
+                VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 4px;
+                    padding-bottom: 20px;
+                    spacing: 8px;
+
+                    for app in root.apps: Rectangle {
+                        height: 60px;
+                        border-radius: 17px;
+                        background: touch.pressed ? #1c1c24 : #0f0f14;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 16px;
+                            spacing: 14px;
+
+                            Rectangle {
+                                width: 36px;
+                                height: 36px;
+                                border-radius: 11px;
+                                background: app.tint;
+                                Text {
+                                    text: app.letter;
+                                    color: #0b0b0e;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: app.label;
+                                color: #e8e5ee;
+                                font-size: 15px;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: "›";
+                                color: #4b4b56;
+                                font-size: 18px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.launch(app.package-id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.apps.length == 0: Text {
+                text: root.empty-text;
+                color: #6d6d78;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        // Footer
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 6px;
+            alignment: space-between;
+            Text {
+                text: root.status;
+                color: #cf8b8b;
+                font-size: 11px;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                width: 88px;
+                height: 32px;
+                border-radius: 16px;
+                background: refresh-touch.pressed ? #1c1c24 : transparent;
+                Text {
+                    text: "REFRESH";
+                    color: #d8b26a;
+                    font-size: 10px;
+                    letter-spacing: 2px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                refresh-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.refresh();
+                    }
+                }
+            }
+        }
+    }
+}
