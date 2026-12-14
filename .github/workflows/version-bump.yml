@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 jobs:
-  bump:
+  bump-and-release:
     if: "!contains(github.event.head_commit.message, 'chore: bump version') && !contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     steps:
@@ -17,6 +17,31 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 ndk;30.0.16248370'
+
+      - name: Install Pillow
+        run: pip install Pillow
+
+      - name: Install cargo-apk2
+        run: cargo install cargo-apk2 --locked
 
       - name: Bump patch version
         id: bump
@@ -31,6 +56,18 @@ jobs:
           echo "new=$NEW" >> "$GITHUB_OUTPUT"
           echo "new version: $NEW"
 
+      - name: Build APKs
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          set -euo pipefail
+          for TARGET in aarch64-linux-android x86_64-linux-android; do
+            TARGET="$TARGET" bash scripts/build-android.sh
+            cp target/release/apk/mandala.apk "target/release/apk/mandala-${TARGET}.apk"
+          done
+          ls -lh target/release/apk/mandala-*.apk
+
       - name: Commit, tag and push
         run: |
           set -euo pipefail
@@ -43,8 +80,11 @@ jobs:
           git push origin HEAD:main
           git push origin "v${NEW}"
 
-      - name: Create release
+      - name: Create release with APKs
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.bump.outputs.new }}
           name: v${{ steps.bump.outputs.new }}
+          files: |
+            target/release/apk/mandala-aarch64-linux-android.apk
+            target/release/apk/mandala-x86_64-linux-android.apk
