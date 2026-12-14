@@ -46,6 +46,9 @@ jobs:
           ls "$ANDROID_SDK_ROOT/platforms"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Install Pillow
+        run: pip install Pillow
+
       - name: Install cargo-apk2
         run: cargo install cargo-apk2 --locked
 
