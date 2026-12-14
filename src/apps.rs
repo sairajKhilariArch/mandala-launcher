@@ -8,6 +8,7 @@
 pub struct AppData {
     pub package: String,
     pub label: String,
+    pub activity: String,
 }
 
 #[cfg(not(target_os = "android"))]
@@ -34,6 +35,7 @@ mod platform {
             .map(|(package, label)| AppData {
                 package: (*package).to_string(),
                 label: (*label).to_string(),
+                activity: String::new(),
             })
             .collect())
     }
@@ -204,7 +206,22 @@ mod platform {
                     label
                 };
 
-                apps.push(AppData { package, label });
+                let activity_name = env
+                    .get_field(
+                        &activity_info,
+                        "name",
+                        "Ljava/lang/String;",
+                    )
+                    .and_then(|value| value.l())
+                    .ok()
+                    .and_then(|object| java_string(env, object).ok())
+                    .unwrap_or_default();
+
+                apps.push(AppData {
+                    package,
+                    label,
+                    activity: activity_name,
+                });
             }
 
             apps.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
@@ -223,11 +240,13 @@ mod platform {
                 )
                 .and_then(|value| value.l())
                 .map_err(|error| format!("PackageManager: {error}"))?;
+
+            // First try the standard launch intent.
             let name: JObject = env
                 .new_string(package)
                 .map_err(|error| format!("App name: {error}"))?
                 .into();
-            let intent = env
+            let mut intent = env
                 .call_method(
                     &manager,
                     "getLaunchIntentForPackage",
@@ -236,9 +255,56 @@ mod platform {
                 )
                 .and_then(|value| value.l())
                 .map_err(|error| format!("Launch intent: {error}"))?;
+
+            // Fall back to an explicit component intent when the standard one
+            // is missing (some apps do not register a default launch intent).
+            if intent.is_null() {
+                let main_action = env.new_string("android.intent.action.MAIN").map_err(|e| format!("Intent: {e}"))?;
+                let launcher_cat = env.new_string("android.intent.category.LAUNCHER").map_err(|e| format!("Intent: {e}"))?;
+                let intent_class = env.find_class("android/content/Intent").map_err(|e| format!("Intent: {e}"))?;
+                let fallback = env.new_object(&intent_class, "()V", &[]).map_err(|e| format!("Intent: {e}"))?;
+                env.call_method(&fallback, "setAction", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&main_action)]).map_err(|e| format!("Intent: {e}"))?;
+                env.call_method(&fallback, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&launcher_cat)]).map_err(|e| format!("Intent: {e}"))?;
+
+                let resolved = env
+                    .call_method(&manager, "queryIntentActivities", "(Landroid/content/Intent;I)Ljava/util/List;", &[JValue::Object(&fallback), JValue::Int(0)])
+                    .and_then(|v| v.l())
+                    .map_err(|e| format!("Installed apps: {e}"))?;
+                let count = env.call_method(&resolved, "size", "()I", &[]).and_then(|v| v.i()).map_err(|e| format!("Installed apps: {e}"))?;
+
+                for index in 0..count {
+                    let info = env.call_method(&resolved, "get", "(I)Ljava/lang/Object;", &[JValue::Int(index)]).and_then(|v| v.l()).map_err(|e| format!("App entry: {e}"))?;
+                    let activity_info = env.get_field(&info, "activityInfo", "Landroid/content/pm/ActivityInfo;").and_then(|v| v.l()).map_err(|e| format!("App entry: {e}"))?;
+                    let app_info = env.get_field(&activity_info, "applicationInfo", "Landroid/content/pm/ApplicationInfo;").and_then(|v| v.l()).map_err(|e| format!("App entry: {e}"))?;
+                    let pkg_obj = env.get_field(&app_info, "packageName", "Ljava/lang/String;").and_then(|v| v.l()).map_err(|e| format!("App package: {e}"))?;
+                    let pkg = java_string(env, pkg_obj)?;
+                    if pkg != package {
+                        continue;
+                    }
+                    let class_obj = env.get_field(&activity_info, "name", "Ljava/lang/String;").and_then(|v| v.l()).map_err(|e| format!("App activity: {e}"))?;
+                    let class_name = java_string(env, class_obj)?;
+
+                    let component_class = env.find_class("android/content/ComponentName").map_err(|e| format!("ComponentName: {e}"))?;
+                    let pkg_str = env.new_string(package).map_err(|e| format!("ComponentName: {e}"))?;
+                    let cls_str = env.new_string(&class_name).map_err(|e| format!("ComponentName: {e}"))?;
+                    let component = env.new_object(&component_class, "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&pkg_str), JValue::Object(&cls_str)]).map_err(|e| format!("ComponentName: {e}"))?;
+
+                    let explicit = env.new_object(&intent_class, "()V", &[]).map_err(|e| format!("Intent: {e}"))?;
+                    env.call_method(&explicit, "setComponent", "(Landroid/content/ComponentName;)Landroid/content/Intent;", &[JValue::Object(&component)]).map_err(|e| format!("Intent: {e}"))?;
+                    let flag: i32 = 0x1000_0000; // FLAG_ACTIVITY_NEW_TASK
+                    env.call_method(&explicit, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(flag)]).map_err(|e| format!("Intent: {e}"))?;
+                    intent = explicit;
+                    break;
+                }
+            }
+
             if intent.is_null() {
                 return Err(format!("{package} cannot be opened."));
             }
+            // Make sure the launched app starts in its own task.
+            let flag: i32 = 0x1000_0000; // FLAG_ACTIVITY_NEW_TASK
+            let _ = env.call_method(&intent, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(flag)]);
+
             env.call_method(
                 activity,
                 "startActivity",
