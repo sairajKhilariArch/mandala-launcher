@@ -83,6 +83,8 @@ export component MainWindow inherits Window {
     in-out property <string> query;
     in property <bool> show-hidden: false;
     in property <int> hidden-count: 0;
+    in property <int> battery-level: -1;
+    in property <string> storage-free: "";
     in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
@@ -184,6 +186,66 @@ export component MainWindow inherits Window {
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
                         root.gesture-fired = false;
+                    }
+                }
+            }
+        }
+
+        // Widgets
+        if root.battery-level >= 0 || root.storage-free != "": HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 12px;
+            spacing: 10px;
+            if root.battery-level >= 0: Rectangle {
+                height: 40px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: #101015;
+                border-width: 1px;
+                border-color: #1b1b22;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "BAT";
+                        color: #56565f;
+                        font-size: 10px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "\{root.battery-level}%";
+                        color: #d8b26a;
+                        font-size: 15px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if root.storage-free != "": Rectangle {
+                height: 40px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: #101015;
+                border-width: 1px;
+                border-color: #1b1b22;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "DISK";
+                        color: #56565f;
+                        font-size: 10px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.storage-free;
+                        color: #7fb8a3;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
                     }
                 }
             }

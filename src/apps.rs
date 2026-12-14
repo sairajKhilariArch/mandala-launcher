@@ -57,6 +57,14 @@ mod platform {
         Ok(())
     }
 
+    pub fn battery_level() -> Option<i32> {
+        Some(84)
+    }
+
+    pub fn storage_free_gb() -> Option<f32> {
+        Some(12.5)
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         std::env::current_dir().ok()
     }
@@ -406,6 +414,67 @@ mod platform {
         })
     }
 
+    pub fn battery_level() -> Option<i32> {
+        with_activity(|env, activity| {
+            let service_name = env
+                .new_string("batterymanager")
+                .map_err(|error| format!("Battery: {error}"))?;
+            let service = env
+                .call_method(
+                    activity,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[jni::objects::JValue::Object(&service_name)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Battery: {error}"))?;
+            if service.is_null() {
+                return Ok(None);
+            }
+            let capacity = env
+                .call_method(&service, "getIntProperty", "(I)I", &[jni::objects::JValue::Int(4)])
+                .and_then(|value| value.i())
+                .unwrap_or(-1);
+            if capacity < 0 {
+                Ok(None)
+            } else {
+                Ok(Some(capacity))
+            }
+        })
+        .ok()
+        .flatten()
+    }
+
+    pub fn storage_free_gb() -> Option<f32> {
+        with_activity(|env, activity| {
+            let dir = env
+                .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Storage: {error}"))?;
+            let path = env
+                .call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Storage: {error}"))?;
+            let path_text = java_string(env, path)?;
+            let statfs_class = env
+                .find_class("android/os/StatFs")
+                .map_err(|error| format!("Storage: {error}"))?;
+            let path_string = env
+                .new_string(&path_text)
+                .map_err(|error| format!("Storage: {error}"))?;
+            let statfs = env
+                .new_object(&statfs_class, "(Ljava/lang/String;)V", &[jni::objects::JValue::Object(&path_string)])
+                .map_err(|error| format!("Storage: {error}"))?;
+            let avail = env
+                .call_method(&statfs, "getAvailableBytes", "()J", &[])
+                .and_then(|value| value.j())
+                .map_err(|error| format!("Storage: {error}"))?;
+            Ok(Some((avail as f64 / 1_073_741_824.0) as f32))
+        })
+        .ok()
+        .flatten()
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         with_activity(|env, activity| {
             let dir = env
@@ -423,7 +492,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, open_notifications, data_dir};
+pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, data_dir};
 
 /// Load the set of pinned package names from disk.
 pub fn load_pinned() -> HashSet<String> {

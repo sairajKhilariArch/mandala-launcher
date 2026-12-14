@@ -213,6 +213,12 @@ fn reload(
     }
     apply_filter(ui, all, pinned, hidden);
     apply_recents(ui, all, recents);
+    if let Some(level) = apps::battery_level() {
+        ui.set_battery_level(level);
+    }
+    if let Some(free) = apps::storage_free_gb() {
+        ui.set_storage_free(format!("{:.1} GB free", free).into());
+    }
 }
 
 fn start_clock(ui: &MainWindow) -> slint::Timer {
@@ -223,6 +229,12 @@ fn start_clock(ui: &MainWindow) -> slint::Timer {
                 let now = chrono::Local::now();
                 ui.set_clock_text(now.format("%H:%M").to_string().into());
                 ui.set_date_text(now.format("%A · %-d %B").to_string().to_uppercase().into());
+                if let Some(level) = apps::battery_level() {
+                    ui.set_battery_level(level);
+                }
+                if let Some(free) = apps::storage_free_gb() {
+                    ui.set_storage_free(format!("{:.1} GB free", free).into());
+                }
             }
         }
     };
