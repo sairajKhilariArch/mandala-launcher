@@ -88,8 +88,8 @@ export component MainWindow inherits Window {
     background: @linear-gradient(180deg, #0c0c11 0%, #08080a 55%, #08080a 100%);
 
     VerticalLayout {
-        padding-top: 42px;
-        padding-bottom: 16px;
+        padding-top: 48px;
+        padding-bottom: 24px;
         spacing: 0px;
 
         // Brand row
@@ -97,8 +97,23 @@ export component MainWindow inherits Window {
             padding-left: 28px;
             padding-right: 28px;
             alignment: space-between;
+            Text {
+                text: "MANDALA";
+                color: #d8b26a;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 4px;
+                vertical-alignment: center;
+            }
             HorizontalLayout {
                 spacing: 12px;
+                Text {
+                    text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
+                    color: #56565f;
+                    font-size: 10px;
+                    letter-spacing: 2px;
+                    vertical-alignment: center;
+                }
                 Rectangle {
                     width: 26px;
                     height: 26px;
@@ -121,21 +136,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                Text {
-                    text: "MANDALA";
-                    color: #d8b26a;
-                    font-size: 11px;
-                    font-weight: 600;
-                    letter-spacing: 4px;
-                    vertical-alignment: center;
-                }
-            }
-            Text {
-                text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
-                color: #56565f;
-                font-size: 10px;
-                letter-spacing: 2px;
-                vertical-alignment: center;
             }
         }
 
