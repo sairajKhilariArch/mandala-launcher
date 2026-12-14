@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Changelog — Mandala</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="brand"><span class="brand-mark"></span> MANDALA</a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="features.html">Features</a>
+        <a href="download.html">Download</a>
+        <a href="changelog.html" class="active">Changelog</a>
+      </div>
+      <a href="download.html" class="nav-cta">Get APK</a>
+    </div>
+  </nav>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Changelog</div>
+        <h2 class="title">What changed.</h2>
+        <p>Every version, in plain words.</p>
+      </div>
+
+      <div class="changelog">
+        <div class="cl-entry reveal">
+          <div class="cl-ver">v5.0.8</div>
+          <div class="cl-date">Latest</div>
+          <ul>
+            <li>Settings button now opens Mandala's own app info.</li>
+            <li>Larger touch target on the settings button.</li>
+            <li>UI padding tuned for Android system bars.</li>
+          </ul>
+        </div>
+        <div class="cl-entry reveal">
+          <div class="cl-ver">v5.0.7</div>
+          <div class="cl-date">Previous</div>
+          <ul>
+            <li>App launching now falls back to an explicit component intent.</li>
+            <li>Settings button moved to the top right.</li>
+          </ul>
+        </div>
+        <div class="cl-entry reveal">
+          <div class="cl-ver">v5.0.6</div>
+          <div class="cl-date">Previous</div>
+          <ul>
+            <li>Removed the demo "Mandala Notes" entry.</li>
+            <li>Added the gold S settings button.</li>
+            <li>Refresh text replaced with an arrow icon.</li>
+            <li>Mandala mark moved down.</li>
+          </ul>
+        </div>
+        <div class="cl-entry reveal">
+          <div class="cl-ver">v5.0.4</div>
+          <div class="cl-date">First release</div>
+          <ul>
+            <li>Initial Android launcher in Rust with Slint UI.</li>
+            <li>App discovery and launch via JNI.</li>
+            <li>Clock, search, refresh.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <div class="brand"><span class="brand-mark"></span> MANDALA</div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="features.html">Features</a>
+        <a href="download.html">Download</a>
+        <a href="https://github.com/sairajKhilariArch/mandala-launcher">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
