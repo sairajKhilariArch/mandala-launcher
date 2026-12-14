@@ -2420,7 +2420,7 @@ dependencies = [
 
 [[package]]
 name = "mandala-launcher"
-version = "5.0.6"
+version = "5.0.7"
 dependencies = [
  "chrono",
  "jni 0.21.1",

@@ -83,8 +83,8 @@ export component MainWindow inherits Window {
     callback settings();
 
     title: "Mandala";
-    width: 400px;
-    height: 860px;
+    preferred-width: 400px;
+    preferred-height: 860px;
     background: @linear-gradient(180deg, #0c0c11 0%, #08080a 55%, #08080a 100%);
 
     VerticalLayout {
@@ -115,9 +115,9 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
                 Rectangle {
-                    width: 26px;
-                    height: 26px;
-                    border-radius: 13px;
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
                     background: settings-touch.pressed ? #1c1c24 : #101015;
                     border-width: 1px;
                     border-color: #1b1b22;

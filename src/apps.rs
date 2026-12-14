@@ -44,6 +44,11 @@ mod platform {
         eprintln!("desktop preview: would launch {package}");
         Ok(())
     }
+
+    pub fn settings() -> Result<(), String> {
+        eprintln!("desktop preview: would open app settings");
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -315,6 +320,60 @@ mod platform {
             Ok(())
         })
     }
+
+    pub fn settings() -> Result<(), String> {
+        with_activity(|env, activity| {
+            let pkg_obj = env
+                .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Package: {error}"))?;
+            let pkg = java_string(env, pkg_obj)?;
+            let uri_text = format!("package:{}", pkg);
+            let uri_string = env
+                .new_string(&uri_text)
+                .map_err(|error| format!("Uri: {error}"))?;
+            let uri_class = env
+                .find_class("android/net/Uri")
+                .map_err(|error| format!("Uri: {error}"))?;
+            let uri = env
+                .call_static_method(
+                    &uri_class,
+                    "parse",
+                    "(Ljava/lang/String;)Landroid/net/Uri;",
+                    &[JValue::Object(&uri_string)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Uri: {error}"))?;
+            let action = env
+                .new_string("android.settings.APPLICATION_DETAILS_SETTINGS")
+                .map_err(|error| format!("Intent: {error}"))?;
+            let intent_class = env
+                .find_class("android/content/Intent")
+                .map_err(|error| format!("Intent: {error}"))?;
+            let intent = env
+                .new_object(
+                    &intent_class,
+                    "(Ljava/lang/String;Landroid/net/Uri;)V",
+                    &[JValue::Object(&action), JValue::Object(&uri)],
+                )
+                .map_err(|error| format!("Intent: {error}"))?;
+            let flag: i32 = 0x1000_0000; // FLAG_ACTIVITY_NEW_TASK
+            let _ = env.call_method(
+                &intent,
+                "addFlags",
+                "(I)Landroid/content/Intent;",
+                &[JValue::Int(flag)],
+            );
+            env.call_method(
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                &[JValue::Object(&intent)],
+            )
+            .map_err(|error| format!("Could not open settings: {error}"))?;
+            Ok(())
+        })
+    }
 }
 
-pub use platform::{launch, list};
+pub use platform::{launch, list, settings};

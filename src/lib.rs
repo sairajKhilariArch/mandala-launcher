@@ -118,7 +118,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         ui.on_settings(move || {
             if let Some(ui) = weak.upgrade() {
-                if let Err(error) = apps::launch("com.android.settings") {
+                if let Err(error) = apps::settings() {
                     ui.set_status(error.into());
                 } else {
                     ui.set_status("".into());
