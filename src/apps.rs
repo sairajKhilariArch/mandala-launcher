@@ -26,7 +26,6 @@ mod platform {
         ("com.android.notes", "Notes"),
         ("com.android.settings", "Settings"),
         ("com.android.weather", "Weather"),
-        ("org.mandala.notes", "Mandala Notes"),
     ];
 
     pub fn list() -> Result<Vec<AppData>, String> {

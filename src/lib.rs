@@ -116,6 +116,18 @@ pub fn run() -> Result<(), slint::PlatformError> {
     }
     {
         let weak = ui.as_weak();
+        ui.on_settings(move || {
+            if let Some(ui) = weak.upgrade() {
+                if let Err(error) = apps::launch("com.android.settings") {
+                    ui.set_status(error.into());
+                } else {
+                    ui.set_status("".into());
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
         let all = all.clone();
         ui.on_search(move |_text| {
             if let Some(ui) = weak.upgrade() {

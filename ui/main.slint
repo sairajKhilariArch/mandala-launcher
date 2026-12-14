@@ -80,6 +80,7 @@ export component MainWindow inherits Window {
     callback launch(package: string);
     callback refresh();
     callback search(text: string);
+    callback settings();
 
     title: "Mandala";
     width: 400px;
@@ -96,13 +97,38 @@ export component MainWindow inherits Window {
             padding-left: 28px;
             padding-right: 28px;
             alignment: space-between;
-            Text {
-                text: "MANDALA";
-                color: #d8b26a;
-                font-size: 11px;
-                font-weight: 600;
-                letter-spacing: 4px;
-                vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: settings-touch.pressed ? #1c1c24 : #101015;
+                    border-width: 1px;
+                    border-color: #1b1b22;
+                    Text {
+                        text: "S";
+                        color: #d8b26a;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    settings-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.settings();
+                        }
+                    }
+                }
+                Text {
+                    text: "MANDALA";
+                    color: #d8b26a;
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 4px;
+                    vertical-alignment: center;
+                }
             }
             Text {
                 text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
@@ -135,7 +161,7 @@ export component MainWindow inherits Window {
             }
             MandalaMark {
                 x: parent.width - 28px - self.width;
-                y: 26px;
+                y: 40px;
             }
         }
 
@@ -272,13 +298,11 @@ export component MainWindow inherits Window {
                 height: 32px;
                 border-radius: 16px;
                 background: refresh-touch.pressed ? #1c1c24 : transparent;
-                Text {
-                    text: "REFRESH";
-                    color: #d8b26a;
-                    font-size: 10px;
-                    letter-spacing: 2px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Path {
+                    width: 22px;
+                    height: 22px;
+                    commands: "M 17.65 6.35 C 16.2 4.9 14.21 4 12 4 c -4.42 0 -7.99 3.58 -7.99 8 s 3.57 8 7.99 8 c 3.73 0 6.84 -2.55 7.73 -6 h -2.08 c -0.82 2.33 -3.04 4 -5.65 4 c -3.31 0 -6 -2.69 -6 -6 s 2.69 -6 6 -6 c 1.66 0 3.14 0.69 4.22 1.78 L 13 11 h 7 V 4 l -2.35 2.35 z";
+                    fill: #d8b26a;
                 }
                 refresh-touch := TouchArea {
                     mouse-cursor: pointer;
