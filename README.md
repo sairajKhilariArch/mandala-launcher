@@ -50,6 +50,9 @@ On the first build the script creates a local dev signing key in
 
 The APK is written to `target/release/apk/mandala.apk`. Install it with:
 
+A GitHub Actions workflow (`.github/workflows/build.yml`) builds both arm64 and
+x86_64 APKs on push, pull request and release, and uploads them as artifacts.
+
 ```bash
 adb install -r target/release/apk/mandala.apk
 adb shell am start -n org.mandala.launcher/android.app.NativeActivity
