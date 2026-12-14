@@ -9,6 +9,12 @@ unified environment.
 
 One Mandala platform. Multiple independent applications. One unified experience.
 
+## Why we build it
+
+Applications should be independent, installable, and removable without breaking
+the host environment. One shell should host many applications with one consistent
+interface across platforms. Status is derived from real evidence, not claimed.
+
 ## What we are building
 
 Mandala combines five things:
@@ -84,7 +90,10 @@ working test. Status levels:
 
 ## Baseline
 
-Repository: `sairajKhilariArch/mandala-launcher`. Existing docs in `docs/`
-hold the technical architecture, design system, module store, and performance
-notes. This file holds the vision; `IMPLEMENTATION_STATUS.md` holds current
-state; `MASTER_ROADMAP.md` holds the phased plan.
+Repository: `sairajKhilariArch/mandala-launcher`. Technical detail lives in
+`docs/` (see `docs/comprehensive_project_architecture_roadmap.md`,
+`docs/comprehensive_minimalist_launcher_architecture.md`, `docs/design-system.md`,
+`docs/module-store.md`, `docs/MODULE_SDK.md`, `docs/performance.md`,
+`docs/release-checklist.md`) and is not duplicated here. This file holds the
+vision; `IMPLEMENTATION_STATUS.md` holds current state; `MASTER_ROADMAP.md`
+holds the phased plan.

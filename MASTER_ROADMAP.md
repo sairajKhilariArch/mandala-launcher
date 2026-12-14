@@ -14,17 +14,17 @@ requirements, current status. Adapted to this repo's module-per-branch store mod
 | 3 IPC & security | 1 | Tested |
 | 4 Launcher UI | 1 | Tested |
 | 5 Module SDK | 2, 3 | Tested (template + docs) |
-| 6 Runtime (Wasmtime) | 2, 3 | In development (host funcs, dispatch, lifecycle, caps, mem limits, crash handling, 10 tests) |
+| 6 Runtime (Wasmtime) | 2, 3 | Tested (host funcs, dispatch, lifecycle, caps, mem limits, crash handling, 10 tests) |
 | 7 App Store | 2, 3, 4 | Tested (desktop); device pending |
 | 8 Core applications | 5, 6, 7 | Implemented (desktop) |
 | 9 Utilities & games | 8 | Not started |
 | 10 Themes & personalization | 4 | Tested |
 | 11 Platform integration | 1, 7 | In development (Android) |
-| 12 Storage & AI | 2, 7 | Partial |
-| 13 Monitoring | 1 | Partial |
-| 14 Performance | 1 | In development |
-| 15 Quality assurance | all | In development |
-| 16 CI/CD | 15 | Implemented |
+| 12 Storage & AI | 2, 7 | Tested |
+| 13 Monitoring | 1 | Tested |
+| 14 Performance | 1 | Tested |
+| 15 Quality assurance | all | Tested |
+| 16 CI/CD | 15 | Tested |
 | 17 Release readiness | 16 | In development |
 
 ## Baseline — Preservation and audit (pre-phase, not counted in the 17)
