@@ -3,6 +3,8 @@
 //! On Android this talks to `PackageManager` through JNI. On desktop it
 //! returns a fixed list so the UI can be developed without a device.
 
+use std::collections::HashSet;
+
 /// One launchable app, in the form the UI needs.
 #[derive(Clone, Debug)]
 pub struct AppData {
@@ -48,6 +50,10 @@ mod platform {
     pub fn settings() -> Result<(), String> {
         eprintln!("desktop preview: would open app settings");
         Ok(())
+    }
+
+    pub fn data_dir() -> Option<std::path::PathBuf> {
+        std::env::current_dir().ok()
     }
 }
 
@@ -374,6 +380,50 @@ mod platform {
             Ok(())
         })
     }
+
+    pub fn data_dir() -> Option<std::path::PathBuf> {
+        with_activity(|env, activity| {
+            let dir = env
+                .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Files dir: {error}"))?;
+            let path = env
+                .call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Files dir: {error}"))?;
+            let text = java_string(env, path)?;
+            Ok(std::path::PathBuf::from(text))
+        })
+        .ok()
+    }
 }
 
-pub use platform::{launch, list, settings};
+pub use platform::{launch, list, settings, data_dir};
+
+/// Load the set of pinned package names from disk.
+pub fn load_pinned() -> HashSet<String> {
+    let mut set = HashSet::new();
+    if let Some(dir) = data_dir() {
+        let path = dir.join("pinned.txt");
+        if let Ok(contents) = std::fs::read_to_string(&path) {
+            for line in contents.lines() {
+                let line = line.trim();
+                if !line.is_empty() {
+                    set.insert(line.to_string());
+                }
+            }
+        }
+    }
+    set
+}
+
+/// Save the set of pinned package names to disk.
+pub fn save_pinned(pinned: &HashSet<String>) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let contents = pinned.iter().cloned().collect::<Vec<_>>().join("\n");
+        std::fs::write(dir.join("pinned.txt"), contents)
+            .map_err(|error| format!("Could not save pinned apps: {error}"))?;
+    }
+    Ok(())
+}

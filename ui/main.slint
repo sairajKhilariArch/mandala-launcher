@@ -5,6 +5,7 @@ export struct AppEntry {
     label: string,
     letter: string,
     tint: color,
+    pinned: bool,
 }
 
 component MandalaMark inherits Rectangle {
@@ -81,6 +82,7 @@ export component MainWindow inherits Window {
     callback refresh();
     callback search(text: string);
     callback settings();
+    callback pin(package: string);
 
     title: "Mandala";
     preferred-width: 400px;
@@ -250,6 +252,25 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 1;
                                 vertical-alignment: center;
                                 overflow: elide;
+                            }
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 15px;
+                                background: pin-touch.pressed ? #1c1c24 : transparent;
+                                Text {
+                                    text: app.pinned ? "★" : "☆";
+                                    color: app.pinned ? #d8b26a : #4b4b56;
+                                    font-size: 16px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                pin-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.pin(app.package-id);
+                                    }
+                                }
                             }
                             Text {
                                 text: "›";

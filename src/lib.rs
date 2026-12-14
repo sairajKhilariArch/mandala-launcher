@@ -7,6 +7,7 @@ mod apps;
 use apps::AppData;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -35,24 +36,36 @@ fn letter_for(label: &str) -> SharedString {
         .into()
 }
 
-fn to_entry(app: &AppData) -> AppEntry {
+fn to_entry(app: &AppData, pinned: &HashSet<String>) -> AppEntry {
     AppEntry {
         package_id: app.package.as_str().into(),
         label: app.label.as_str().into(),
         letter: letter_for(&app.label),
         tint: tint_for(&app.package),
+        pinned: pinned.contains(&app.package),
     }
 }
 
 /// Replace the visible model with the apps that match the search text.
-fn apply_filter(ui: &MainWindow, all: &Rc<RefCell<Vec<AppData>>>) {
+fn apply_filter(
+    ui: &MainWindow,
+    all: &Rc<RefCell<Vec<AppData>>>,
+    pinned: &Rc<RefCell<HashSet<String>>>,
+) {
     let query = ui.get_query().to_lowercase();
     let all = all.borrow();
-    let entries: Vec<AppEntry> = all
+    let pinned = pinned.borrow();
+    let mut entries: Vec<AppEntry> = all
         .iter()
         .filter(|app| query.is_empty() || app.label.to_lowercase().contains(&query))
-        .map(to_entry)
+        .map(|app| to_entry(app, &pinned))
         .collect();
+    entries.sort_by(|a, b| {
+        if a.pinned != b.pinned {
+            return b.pinned.cmp(&a.pinned);
+        }
+        a.label.to_lowercase().cmp(&b.label.to_lowercase())
+    });
     let none = entries.is_empty();
     ui.set_apps(ModelRc::new(VecModel::from(entries)));
     if none {
@@ -67,7 +80,11 @@ fn apply_filter(ui: &MainWindow, all: &Rc<RefCell<Vec<AppData>>>) {
     }
 }
 
-fn reload(ui: &MainWindow, all: &Rc<RefCell<Vec<AppData>>>) {
+fn reload(
+    ui: &MainWindow,
+    all: &Rc<RefCell<Vec<AppData>>>,
+    pinned: &Rc<RefCell<HashSet<String>>>,
+) {
     match apps::list() {
         Ok(list) => {
             *all.borrow_mut() = list;
@@ -79,7 +96,7 @@ fn reload(ui: &MainWindow, all: &Rc<RefCell<Vec<AppData>>>) {
             ui.set_empty_text("Could not read installed apps.".into());
         }
     }
-    apply_filter(ui, all);
+    apply_filter(ui, all, pinned);
 }
 
 fn start_clock(ui: &MainWindow) -> slint::Timer {
@@ -104,13 +121,16 @@ fn start_clock(ui: &MainWindow) -> slint::Timer {
 pub fn run() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     let all: Rc<RefCell<Vec<AppData>>> = Rc::new(RefCell::new(Vec::new()));
+    let pinned: Rc<RefCell<HashSet<String>>> =
+        Rc::new(RefCell::new(apps::load_pinned()));
 
     {
         let weak = ui.as_weak();
         let all = all.clone();
+        let pinned = pinned.clone();
         ui.on_refresh(move || {
             if let Some(ui) = weak.upgrade() {
-                reload(&ui, &all);
+                reload(&ui, &all, &pinned);
             }
         });
     }
@@ -129,9 +149,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     {
         let weak = ui.as_weak();
         let all = all.clone();
+        let pinned = pinned.clone();
         ui.on_search(move |_text| {
             if let Some(ui) = weak.upgrade() {
-                apply_filter(&ui, &all);
+                apply_filter(&ui, &all, &pinned);
             }
         });
     }
@@ -147,8 +168,28 @@ pub fn run() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        let all = all.clone();
+        let pinned = pinned.clone();
+        ui.on_pin(move |package| {
+            if let Some(ui) = weak.upgrade() {
+                let package = package.to_string();
+                {
+                    let mut set = pinned.borrow_mut();
+                    if set.contains(&package) {
+                        set.remove(&package);
+                    } else {
+                        set.insert(package);
+                    }
+                    let _ = apps::save_pinned(&set);
+                }
+                apply_filter(&ui, &all, &pinned);
+            }
+        });
+    }
 
-    reload(&ui, &all);
+    reload(&ui, &all, &pinned);
     let _clock = start_clock(&ui);
     ui.run()
 }
