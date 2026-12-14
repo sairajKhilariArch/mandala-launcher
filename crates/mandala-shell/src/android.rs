@@ -58,19 +58,18 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
         let nm_cls = env
             .find_class("android/app/NotificationManager")
             .map_err(|e| format!("jni: {e}"))?;
+        let service_name = env
+            .new_string("notification")
+            .map_err(|e| format!("jni: {e}"))?;
         let service = env
             .call_method(
                 activity,
                 "getSystemService",
                 "(Ljava/lang/String;)Ljava/lang/Object;",
-                &[JValue::Object(
-                    env.new_string("notification")
-                        .map_err(|e| format!("jni: {e}"))?
-                        .into(),
-                )],
+                &[JValue::Object(&service_name)],
             )
             .map_err(|e| format!("jni: {e}"))?;
-        let nm = service.l();
+        let nm = service.l().map_err(|e| format!("jni: {e}"))?;
         // Notification.Builder (deprecated constructor still works on all APIs).
         let builder_cls = env
             .find_class("android/app/Notification$Builder")
@@ -79,7 +78,7 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
             .new_object(
                 builder_cls,
                 "(Landroid/content/Context;)V",
-                &[JValue::Object(*activity)],
+                &[JValue::Object(activity)],
             )
             .map_err(|e| format!("jni: {e}"))?;
         let jtitle = env.new_string(title).map_err(|e| format!("jni: {e}"))?;
@@ -88,14 +87,14 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
             &builder,
             "setContentTitle",
             "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-            &[JValue::Object(jtitle.into())],
+            &[JValue::Object(&jtitle)],
         )
         .map_err(|e| format!("jni: {e}"))?;
         env.call_method(
             &builder,
             "setContentText",
             "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-            &[JValue::Object(jtext.into())],
+            &[JValue::Object(&jtext)],
         )
         .map_err(|e| format!("jni: {e}"))?;
         // small icon: android.R.drawable.ic_dialog_info
@@ -104,12 +103,14 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
             .map_err(|e| format!("jni: {e}"))?;
         let icon = env
             .get_static_field(r_cls, "ic_dialog_info", "I")
+            .map_err(|e| format!("jni: {e}"))?
+            .i()
             .map_err(|e| format!("jni: {e}"))?;
         env.call_method(
             &builder,
             "setSmallIcon",
             "(I)Landroid/app/Notification$Builder;",
-            &[icon],
+            &[JValue::Int(icon)],
         )
         .map_err(|e| format!("jni: {e}"))?;
         let notif = env
@@ -122,7 +123,7 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
             &nm,
             "notify",
             "(ILandroid/app/Notification;)V",
-            &[JValue::Int(1), JValue::Object(notif)],
+            &[JValue::Int(1), JValue::Object(&notif)],
         )
         .map_err(|e| format!("jni: {e}"))?;
         let _ = nm_cls;
