@@ -65,6 +65,26 @@ mod platform {
         Some(12.5)
     }
 
+    pub fn load_icon_shape() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("config.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        0
+    }
+
+    pub fn save_icon_shape(shape: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("config.txt"), shape.to_string())
+                .map_err(|error| format!("Could not save settings: {error}"))?;
+        }
+        Ok(())
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         std::env::current_dir().ok()
     }
@@ -475,6 +495,26 @@ mod platform {
         .flatten()
     }
 
+    pub fn load_icon_shape() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("config.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        0
+    }
+
+    pub fn save_icon_shape(shape: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("config.txt"), shape.to_string())
+                .map_err(|error| format!("Could not save settings: {error}"))?;
+        }
+        Ok(())
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         with_activity(|env, activity| {
             let dir = env
@@ -492,7 +532,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, data_dir};
+pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, data_dir};
 
 /// Load the set of pinned package names from disk.
 pub fn load_pinned() -> HashSet<String> {

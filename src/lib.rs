@@ -255,6 +255,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         Rc::new(RefCell::new(apps::load_hidden()));
     let recents: Rc<RefCell<Vec<String>>> =
         Rc::new(RefCell::new(apps::load_recents()));
+    ui.set_icon_shape(apps::load_icon_shape());
 
     {
         let weak = ui.as_weak();
@@ -382,6 +383,17 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 } else {
                     ui.set_status("".into());
                 }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_cycle_shape(move || {
+            if let Some(ui) = weak.upgrade() {
+                let next = (ui.get_icon_shape() + 1) % 3;
+                ui.set_icon_shape(next);
+                let _ = apps::save_icon_shape(next);
             }
         });
     }
