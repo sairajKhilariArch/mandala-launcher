@@ -42,6 +42,7 @@ fn to_entry(
     hidden: &HashSet<String>,
     is_header: bool,
     icons: &HashMap<String, slint::Image>,
+    badges: &HashMap<String, i32>,
 ) -> AppEntry {
     AppEntry {
         package_id: app.package.as_str().into(),
@@ -53,6 +54,7 @@ fn to_entry(
         is_header: is_header,
         icon: icons.get(&app.package).cloned().unwrap_or_default(),
         has_icon: icons.contains_key(&app.package),
+        badge: *badges.get(&app.package).unwrap_or(&0),
     }
 }
 
@@ -97,6 +99,7 @@ fn header_entry(name: &str) -> AppEntry {
         is_header: true,
         icon: Default::default(),
         has_icon: false,
+        badge: 0,
     }
 }
 
@@ -107,6 +110,7 @@ fn apply_filter(
     pinned: &Rc<RefCell<HashSet<String>>>,
     hidden: &Rc<RefCell<HashSet<String>>>,
     icons: &Rc<RefCell<HashMap<String, slint::Image>>>,
+    badges: &Rc<RefCell<HashMap<String, i32>>>,
 ) {
     let query = ui.get_query().to_lowercase();
     let show_hidden = ui.get_show_hidden();
@@ -114,6 +118,7 @@ fn apply_filter(
     let pinned = pinned.borrow();
     let hidden = hidden.borrow();
     let icons = icons.borrow();
+    let badges = badges.borrow();
     let filtered: Vec<&AppData> = all
         .iter()
         .filter(|app| {
@@ -128,7 +133,7 @@ fn apply_filter(
     if !query.is_empty() {
         let mut flat: Vec<AppEntry> = filtered
             .iter()
-            .map(|app| to_entry(app, &pinned, &hidden, false, &icons))
+            .map(|app| to_entry(app, &pinned, &hidden, false, &icons, &badges))
             .collect();
         flat.sort_by(|a, b| {
             if a.pinned != b.pinned {
@@ -143,7 +148,7 @@ fn apply_filter(
         if !pinned_apps.is_empty() {
             entries.push(header_entry("Pinned"));
             for app in &pinned_apps {
-                entries.push(to_entry(app, &pinned, &hidden, false, &icons));
+                entries.push(to_entry(app, &pinned, &hidden, false, &icons, &badges));
             }
         }
         let mut by_cat: BTreeMap<&str, Vec<&AppData>> = BTreeMap::new();
@@ -162,7 +167,7 @@ fn apply_filter(
             let mut sorted = apps.clone();
             sorted.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
             for app in sorted {
-                entries.push(to_entry(app, &pinned, &hidden, false, &icons));
+                entries.push(to_entry(app, &pinned, &hidden, false, &icons, &badges));
             }
         }
     }
@@ -187,16 +192,18 @@ fn apply_recents(
     all: &Rc<RefCell<Vec<AppData>>>,
     recents: &Rc<RefCell<Vec<String>>>,
     icons: &Rc<RefCell<HashMap<String, slint::Image>>>,
+    badges: &Rc<RefCell<HashMap<String, i32>>>,
 ) {
     let all = all.borrow();
     let recents = recents.borrow();
     let icons = icons.borrow();
+    let badges = badges.borrow();
     let empty_pinned = HashSet::new();
     let empty_hidden = HashSet::new();
     let mut entries: Vec<AppEntry> = Vec::new();
     for package in recents.iter() {
         if let Some(app) = all.iter().find(|a| a.package == *package) {
-            entries.push(to_entry(app, &empty_pinned, &empty_hidden, false, &icons));
+            entries.push(to_entry(app, &empty_pinned, &empty_hidden, false, &icons, &badges));
         }
     }
     ui.set_recents(ModelRc::new(VecModel::from(entries)));
@@ -227,6 +234,7 @@ fn reload(
     recents: &Rc<RefCell<Vec<String>>>,
     icons: &Rc<RefCell<HashMap<String, slint::Image>>>,
     current_pack: &Rc<RefCell<String>>,
+    badges: &Rc<RefCell<HashMap<String, i32>>>,
 ) {
     match apps::list() {
         Ok(list) => {
@@ -253,9 +261,10 @@ fn reload(
             }
         }
     }
+    *badges.borrow_mut() = apps::load_badges();
     apply_icon_packs(ui, current_pack);
-    apply_filter(ui, all, pinned, hidden, icons);
-    apply_recents(ui, all, recents, icons);
+    apply_filter(ui, all, pinned, hidden, icons, badges);
+    apply_recents(ui, all, recents, icons, badges);
     if let Some(level) = apps::battery_level() {
         ui.set_battery_level(level);
     }
@@ -373,6 +382,41 @@ fn import_backup(
     Ok(format!("Loaded from {}", path.display()))
 }
 
+fn start_badge_refresh(
+    ui: &MainWindow,
+    all: &Rc<RefCell<Vec<AppData>>>,
+    pinned: &Rc<RefCell<HashSet<String>>>,
+    hidden: &Rc<RefCell<HashSet<String>>>,
+    recents: &Rc<RefCell<Vec<String>>>,
+    icons: &Rc<RefCell<HashMap<String, slint::Image>>>,
+    badges: &Rc<RefCell<HashMap<String, i32>>>,
+) -> slint::Timer {
+    let weak = ui.as_weak();
+    let all = all.clone();
+    let pinned = pinned.clone();
+    let hidden = hidden.clone();
+    let recents = recents.clone();
+    let icons = icons.clone();
+    let badges = badges.clone();
+    let timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_secs(2),
+        move || {
+            let fresh = apps::load_badges();
+            if *badges.borrow() == fresh {
+                return;
+            }
+            *badges.borrow_mut() = fresh;
+            if let Some(ui) = weak.upgrade() {
+                apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges);
+                apply_recents(&ui, &all, &recents, &icons, &badges);
+            }
+        },
+    );
+    timer
+}
+
 /// Build the window, wire the callbacks and run the UI loop.
 pub fn run() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
@@ -386,6 +430,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let current_pack: Rc<RefCell<String>> = Rc::new(RefCell::new(apps::load_icon_pack()));
     let icons: Rc<RefCell<HashMap<String, slint::Image>>> =
         Rc::new(RefCell::new(HashMap::new()));
+    let badges: Rc<RefCell<HashMap<String, i32>>> = Rc::new(RefCell::new(apps::load_badges()));
     ui.set_icon_shape(apps::load_icon_shape());
     ui.set_density(apps::load_density());
     ui.set_theme(apps::load_theme());
@@ -398,9 +443,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let recents = recents.clone();
         let icons = icons.clone();
         let current_pack = current_pack.clone();
+        let badges = badges.clone();
         ui.on_refresh(move || {
             if let Some(ui) = weak.upgrade() {
-                reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+                reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack, &badges);
             }
         });
     }
@@ -422,9 +468,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let pinned = pinned.clone();
         let hidden = hidden.clone();
         let icons = icons.clone();
+        let badges = badges.clone();
         ui.on_search(move |_text| {
             if let Some(ui) = weak.upgrade() {
-                apply_filter(&ui, &all, &pinned, &hidden, &icons);
+                apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges);
             }
         });
     }
@@ -433,6 +480,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let all = all.clone();
         let recents = recents.clone();
         let icons = icons.clone();
+        let badges = badges.clone();
         ui.on_launch(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
@@ -449,7 +497,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         let _ = apps::save_recents(&list);
                     }
                     ui.set_status("".into());
-                    apply_recents(&ui, &all, &recents, &icons);
+                    apply_recents(&ui, &all, &recents, &icons, &badges);
                 }
             }
         });
@@ -460,6 +508,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let pinned = pinned.clone();
         let hidden = hidden.clone();
         let icons = icons.clone();
+        let badges = badges.clone();
         ui.on_pin(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
@@ -472,7 +521,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                     let _ = apps::save_pinned(&set);
                 }
-                apply_filter(&ui, &all, &pinned, &hidden, &icons);
+                apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges);
             }
         });
     }
@@ -483,6 +532,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let pinned = pinned.clone();
         let hidden = hidden.clone();
         let icons = icons.clone();
+        let badges = badges.clone();
         ui.on_hide_app(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
@@ -495,7 +545,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                     let _ = apps::save_hidden(&set);
                 }
-                apply_filter(&ui, &all, &pinned, &hidden, &icons);
+                apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges);
             }
         });
     }
@@ -505,11 +555,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let pinned = pinned.clone();
         let hidden = hidden.clone();
         let icons = icons.clone();
+        let badges = badges.clone();
         ui.on_toggle_hidden(move || {
             if let Some(ui) = weak.upgrade() {
                 let current = ui.get_show_hidden();
                 ui.set_show_hidden(!current);
-                apply_filter(&ui, &all, &pinned, &hidden, &icons);
+                apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges);
             }
         });
     }
@@ -586,13 +637,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let recents = recents.clone();
         let icons = icons.clone();
         let current_pack = current_pack.clone();
+        let badges = badges.clone();
         ui.on_select_icon_pack(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
                 let _ = apps::save_icon_pack(&package);
                 *current_pack.borrow_mut() = package;
                 ui.set_show_icon_packs(false);
-                reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+                reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack, &badges);
             }
         });
     }
@@ -638,12 +690,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let recents = recents.clone();
         let icons = icons.clone();
         let current_pack = current_pack.clone();
+        let badges = badges.clone();
         ui.on_import_backup(move || {
             if let Some(ui) = weak.upgrade() {
                 match import_backup(&ui, &pinned, &hidden, &recents, &current_pack) {
                     Ok(message) => {
                         ui.set_backup_message(message.into());
-                        reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+                        reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack, &badges);
                     }
                     Err(error) => ui.set_backup_message(error.into()),
                 }
@@ -651,8 +704,24 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
 
-    reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+    {
+        let weak = ui.as_weak();
+        ui.on_open_notification_access(move || {
+            if let Some(ui) = weak.upgrade() {
+                if let Err(error) = apps::open_notification_access() {
+                    ui.set_status(error.into());
+                } else {
+                    ui.set_status("".into());
+                }
+            }
+        });
+    }
+
+    reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack, &badges);
     apply_icon_packs(&ui, &current_pack);
+    let _badge_timer = start_badge_refresh(
+        &ui, &all, &pinned, &hidden, &recents, &icons, &badges,
+    );
     let _clock = start_clock(&ui);
     ui.run()
 }

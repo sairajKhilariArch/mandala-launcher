@@ -10,6 +10,7 @@ export struct AppEntry {
     is-header: bool,
     icon: image,
     has-icon: bool,
+    badge: int,
 }
 
 export struct IconPackEntry {
@@ -133,6 +134,7 @@ export component MainWindow inherits Window {
     callback close-backup();
     callback export-backup();
     callback import-backup();
+    callback open-notification-access();
 
     title: "Mandala";
     preferred-width: 400px;
@@ -164,7 +166,7 @@ export component MainWindow inherits Window {
                 vertical-alignment: center;
             }
             HorizontalLayout {
-                spacing: 8px;
+                spacing: 6px;
                 Text {
                     text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
                     color: root.text-muted;
@@ -173,9 +175,31 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
                 Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 20px;
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    background: notif-touch.pressed ? root.card-pressed : root.panel;
+                    border-width: 1px;
+                    border-color: root.border-color;
+                    Text {
+                        text: "N";
+                        color: root.accent;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    notif-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-notification-access();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
                     background: backup-touch.pressed ? root.card-pressed : root.panel;
                     border-width: 1px;
                     border-color: root.border-color;
@@ -195,9 +219,9 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 20px;
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
                     background: theme-touch.pressed ? root.card-pressed : root.panel;
                     border-width: 1px;
                     border-color: root.border-color;
@@ -217,9 +241,9 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 20px;
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
                     background: settings-touch.pressed ? root.card-pressed : root.panel;
                     border-width: 1px;
                     border-color: root.border-color;
@@ -412,18 +436,45 @@ export component MainWindow inherits Window {
                                     source: app.icon;
                                     image-fit: contain;
                                 }
-                                if !app.has-icon: Rectangle {
+                                if !app.has-icon:                                 Rectangle {
                                     width: 24px;
                                     height: 24px;
-                                    border-radius: 7px;
-                                    background: app.tint;
-                                    Text {
-                                        text: app.letter;
-                                        color: #0b0b0e;
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
+                                    background: transparent;
+                                    if app.has-icon: Image {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: app.icon;
+                                        image-fit: contain;
+                                    }
+                                    if !app.has-icon: Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        border-radius: 7px;
+                                        background: app.tint;
+                                        Text {
+                                            text: app.letter;
+                                            color: #0b0b0e;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    if app.badge > 0: Rectangle {
+                                        x: parent.width - self.width + 3px;
+                                        y: -3px;
+                                        width: app.badge > 9 ? 16px : 12px;
+                                        height: 12px;
+                                        border-radius: 6px;
+                                        background: #d8574f;
+                                        Text {
+                                            text: app.badge > 99 ? "99+" : "\{app.badge}";
+                                            color: #ffffff;
+                                            font-size: 7px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
                                     }
                                 }
                                 Text {
@@ -475,24 +526,45 @@ export component MainWindow inherits Window {
                             padding-right: 16px;
                             spacing: 14px;
 
-                            if !app.is-header && app.has-icon: Image {
+                            if !app.is-header: Rectangle {
                                 width: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
                                 height: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
-                                source: app.icon;
-                                image-fit: contain;
-                            }
-                            if !app.is-header && !app.has-icon: Rectangle {
-                                width: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
-                                height: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
-                                border-radius: root.icon-shape == 1 ? (root.density == 0 ? 15px : (root.density == 2 ? 21px : 18px)) : (root.icon-shape == 2 ? (root.density == 0 ? 11px : (root.density == 2 ? 15px : 13px)) : (root.density == 0 ? 9px : (root.density == 2 ? 13px : 11px)));
-                                background: app.tint;
-                                Text {
-                                    text: app.letter;
-                                    color: #0b0b0e;
-                                    font-size: root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px);
-                                    font-weight: 700;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                background: transparent;
+                                if app.has-icon: Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: app.icon;
+                                    image-fit: contain;
+                                }
+                                if !app.has-icon: Rectangle {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    border-radius: root.icon-shape == 1 ? (root.density == 0 ? 15px : (root.density == 2 ? 21px : 18px)) : (root.icon-shape == 2 ? (root.density == 0 ? 11px : (root.density == 2 ? 15px : 13px)) : (root.density == 0 ? 9px : (root.density == 2 ? 13px : 11px)));
+                                    background: app.tint;
+                                    Text {
+                                        text: app.letter;
+                                        color: #0b0b0e;
+                                        font-size: root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px);
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if app.badge > 0: Rectangle {
+                                    x: parent.width - self.width + 5px;
+                                    y: -5px;
+                                    width: app.badge > 9 ? 22px : 18px;
+                                    height: 18px;
+                                    border-radius: 9px;
+                                    background: #d8574f;
+                                    Text {
+                                        text: app.badge > 99 ? "99+" : "\{app.badge}";
+                                        color: #ffffff;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                             Text {

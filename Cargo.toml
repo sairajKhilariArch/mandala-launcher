@@ -45,6 +45,7 @@ apk_name = "mandala"
 build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
 use_aapt2 = true
 resources = "android/res"
+java_sources = "android/java"
 # The build script fills this from an NDK whose libc++ exports the symbols
 # Skia's prebuilt objects need (NDK 27's libc++ is too old).
 runtime_libs = "target/android-runtime-libs"
@@ -83,6 +84,15 @@ categories = [
     "android.intent.category.HOME",
     "android.intent.category.DEFAULT",
 ]
+
+# Notification listener used to count active notifications per app for badges.
+[[package.metadata.android.application.service]]
+name = ".MandalaNotificationListener"
+exported = false
+permission = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+
+[[package.metadata.android.application.service.intent_filter]]
+actions = ["android.service.notification.NotificationListenerService"]
 
 [profile.release]
 opt-level = 3
