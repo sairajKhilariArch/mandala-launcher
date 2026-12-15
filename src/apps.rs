@@ -20,6 +20,25 @@ pub struct IconPack {
     pub label: String,
 }
 
+/// Map a quick-action id to the Android Settings intent action.
+pub fn action_intent(id: &str) -> Option<&'static str> {
+    match id {
+        "wifi" => Some("android.settings.WIFI_SETTINGS"),
+        "bluetooth" => Some("android.settings.BLUETOOTH_SETTINGS"),
+        "display" => Some("android.settings.DISPLAY_SETTINGS"),
+        "sound" => Some("android.settings.SOUND_SETTINGS"),
+        "battery" => Some("android.intent.action.POWER_USAGE_SUMMARY"),
+        "storage" => Some("android.settings.INTERNAL_STORAGE_SETTINGS"),
+        "location" => Some("android.settings.LOCATION_SOURCE_SETTINGS"),
+        "apps" => Some("android.settings.APPLICATION_SETTINGS"),
+        "notifications" => Some("android.settings.NOTIFICATION_SETTINGS"),
+        "notification_access" => Some("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
+        "date" => Some("android.settings.DATE_SETTINGS"),
+        "accessibility" => Some("android.settings.ACCESSIBILITY_SETTINGS"),
+        _ => None,
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 mod platform {
     use super::{AppData, IconPack};
@@ -52,6 +71,11 @@ mod platform {
 
     pub fn launch(package: &str) -> Result<(), String> {
         eprintln!("desktop preview: would launch {package}");
+        Ok(())
+    }
+
+    pub fn launch_action(id: &str) -> Result<(), String> {
+        eprintln!("desktop preview: would launch action {id}");
         Ok(())
     }
 
@@ -443,6 +467,38 @@ mod platform {
                 &[JValue::Object(&intent)],
             )
             .map_err(|error| format!("Could not open {package}: {error}"))?;
+            Ok(())
+        })
+    }
+
+    pub fn launch_action(id: &str) -> Result<(), String> {
+        let Some(action_text) = super::action_intent(id) else {
+            return Err("Unknown quick action.".into());
+        };
+        with_activity(|env, activity| {
+            let action = env
+                .new_string(action_text)
+                .map_err(|error| format!("Intent: {error}"))?;
+            let intent_class = env
+                .find_class("android/content/Intent")
+                .map_err(|error| format!("Intent: {error}"))?;
+            let intent = env
+                .new_object(&intent_class, "(Ljava/lang/String;)V", &[JValue::Object(&action)])
+                .map_err(|error| format!("Intent: {error}"))?;
+            let flag: i32 = 0x1000_0000;
+            let _ = env.call_method(
+                &intent,
+                "addFlags",
+                "(I)Landroid/content/Intent;",
+                &[JValue::Int(flag)],
+            );
+            env.call_method(
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                &[JValue::Object(&intent)],
+            )
+            .map_err(|error| format!("Could not open settings: {error}"))?;
             Ok(())
         })
     }
@@ -1416,7 +1472,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, open_notifications, open_notification_access, notification_access_enabled, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+pub use platform::{launch, launch_action, list, settings, open_notifications, open_notification_access, notification_access_enabled, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
 
 /// Read per-package notification counts written by the notification listener.
 pub fn load_badges() -> HashMap<String, i32> {
@@ -1443,6 +1499,53 @@ pub fn backup_file() -> Option<std::path::PathBuf> {
         let _ = std::fs::create_dir_all(&dir);
         dir.join("mandala-backup.txt")
     })
+}
+
+/// Load app folders from disk as (name, package list) pairs.
+pub fn load_folders() -> Vec<(String, Vec<String>)> {
+    let mut folders = Vec::new();
+    if let Some(dir) = data_dir() {
+        if let Ok(contents) = std::fs::read_to_string(dir.join("folders.txt")) {
+            for line in contents.lines() {
+                let line = line.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let Some((name, apps)) = line.split_once('=') else {
+                    continue;
+                };
+                let name = name.trim();
+                if name.is_empty() {
+                    continue;
+                }
+                let apps: Vec<String> = apps
+                    .split(',')
+                    .map(|value| value.trim())
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.to_string())
+                    .collect();
+                folders.push((name.to_string(), apps));
+            }
+        }
+    }
+    folders
+}
+
+/// Save app folders to disk.
+pub fn save_folders(folders: &[(String, Vec<String>)]) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let mut out = String::new();
+        for (name, apps) in folders {
+            out.push_str(name);
+            out.push('=');
+            out.push_str(&apps.join(","));
+            out.push('\n');
+        }
+        std::fs::write(dir.join("folders.txt"), out)
+            .map_err(|error| format!("Could not save folders: {error}"))?;
+    }
+    Ok(())
 }
 
 /// Load the set of pinned package names from disk.

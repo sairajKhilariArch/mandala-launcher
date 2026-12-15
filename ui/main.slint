@@ -11,12 +11,19 @@ export struct AppEntry {
     icon: image,
     has-icon: bool,
     badge: int,
+    is-folder: bool,
+    in-folder: bool,
 }
 
 export struct IconPackEntry {
     package-id: string,
     label: string,
     selected: bool,
+}
+
+export struct FolderEntry {
+    name: string,
+    count: int,
 }
 
 component MandalaMark inherits Rectangle {
@@ -115,6 +122,14 @@ export component MainWindow inherits Window {
     in property <bool> show-icon-packs: false;
     in property <bool> show-backup: false;
     in property <string> backup-message: "";
+    in property <bool> show-folder: false;
+    in property <string> folder-name: "";
+    in property <[AppEntry]> folder-apps;
+    in property <bool> show-folders: false;
+    in property <[FolderEntry]> folder-list;
+    in property <[AppEntry]> folder-editor;
+    in property <string> editing-folder: "";
+    in-out property <string> new-folder-name;
     in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
@@ -135,6 +150,14 @@ export component MainWindow inherits Window {
     callback export-backup();
     callback import-backup();
     callback open-notification-access();
+    callback close-folder();
+    callback open-folders();
+    callback close-folders();
+    callback create-folder(name: string);
+    callback edit-folder(name: string);
+    callback delete-folder(name: string);
+    callback toggle-folder-app(package: string);
+    callback close-folder-editor();
 
     title: "Mandala";
     preferred-width: 400px;
@@ -577,7 +600,7 @@ export component MainWindow inherits Window {
                                 vertical-alignment: center;
                                 overflow: elide;
                             }
-                            if !app.is-header: Rectangle {
+                            if !app.is-header && !app.is-folder: Rectangle {
                                 width: 30px;
                                 height: 30px;
                                 border-radius: 15px;
@@ -596,7 +619,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            if !app.is-header: Rectangle {
+                            if !app.is-header && !app.is-folder: Rectangle {
                                 width: 30px;
                                 height: 30px;
                                 border-radius: 15px;
@@ -836,6 +859,29 @@ export component MainWindow inherits Window {
                         font-size: 12px;
                         wrap: word-wrap;
                         vertical-stretch: 1;
+                    }
+
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 14px;
+                        background: folders-tools-touch.pressed ? root.card-pressed : root.card;
+                        border-width: 1px;
+                        border-color: root.border-color;
+                        Text {
+                            text: "MANAGE FOLDERS";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 1px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        folders-tools-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.open-folders();
+                            }
+                        }
                     }
 
                     HorizontalLayout {

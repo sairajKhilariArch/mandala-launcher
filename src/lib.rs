@@ -88,6 +88,42 @@ fn category_for(app: &AppData) -> &'static str {
     "Other"
 }
 
+struct QuickAction {
+    id: &'static str,
+    label: &'static str,
+    keywords: &'static str,
+}
+
+const QUICK_ACTIONS: &[QuickAction] = &[
+    QuickAction { id: "wifi", label: "Wi-Fi settings", keywords: "wifi wireless network internet" },
+    QuickAction { id: "bluetooth", label: "Bluetooth settings", keywords: "bluetooth devices" },
+    QuickAction { id: "display", label: "Display settings", keywords: "display brightness screen" },
+    QuickAction { id: "sound", label: "Sound settings", keywords: "sound volume ringtone" },
+    QuickAction { id: "battery", label: "Battery settings", keywords: "battery power usage" },
+    QuickAction { id: "storage", label: "Storage settings", keywords: "storage memory disk" },
+    QuickAction { id: "location", label: "Location settings", keywords: "location gps" },
+    QuickAction { id: "apps", label: "Installed apps", keywords: "apps applications installed" },
+    QuickAction { id: "notifications", label: "Notification settings", keywords: "notifications alerts" },
+    QuickAction { id: "notification_access", label: "Notification access", keywords: "notification access listener badges" },
+    QuickAction { id: "date", label: "Date and time", keywords: "date time clock" },
+    QuickAction { id: "accessibility", label: "Accessibility settings", keywords: "accessibility" },
+];
+
+fn action_entry(action: &QuickAction) -> AppEntry {
+    AppEntry {
+        package_id: format!("action:{}", action.id).into(),
+        label: action.label.into(),
+        letter: letter_for(action.label),
+        tint: slint::Color::from_rgb_u8(0xd8, 0xb2, 0x6a),
+        pinned: false,
+        hidden: false,
+        is_header: false,
+        icon: Default::default(),
+        has_icon: false,
+        badge: 0,
+    }
+}
+
 fn header_entry(name: &str) -> AppEntry {
     AppEntry {
         package_id: "".into(),
@@ -142,6 +178,18 @@ fn apply_filter(
             a.label.to_lowercase().cmp(&b.label.to_lowercase())
         });
         entries = flat;
+        let mut actions: Vec<AppEntry> = Vec::new();
+        for action in QUICK_ACTIONS {
+            if action.label.to_lowercase().contains(&query)
+                || action.keywords.contains(&query)
+            {
+                actions.push(action_entry(action));
+            }
+        }
+        if !actions.is_empty() {
+            entries.push(header_entry("Quick actions"));
+            entries.extend(actions);
+        }
     } else {
         let pinned_apps: Vec<&AppData> =
             filtered.iter().filter(|a| pinned.contains(&a.package)).copied().collect();
@@ -484,7 +532,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
         ui.on_launch(move |package| {
             if let Some(ui) = weak.upgrade() {
                 let package = package.to_string();
-                if let Err(error) = apps::launch(&package) {
+                if let Some(action_id) = package.strip_prefix("action:") {
+                    if let Err(error) = apps::launch_action(action_id) {
+                        ui.set_status(error.into());
+                    } else {
+                        ui.set_status("".into());
+                    }
+                } else if let Err(error) = apps::launch(&package) {
                     ui.set_status(error.into());
                 } else {
                     {
