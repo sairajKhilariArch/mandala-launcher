@@ -8,6 +8,14 @@ export struct AppEntry {
     pinned: bool,
     hidden: bool,
     is-header: bool,
+    icon: image,
+    has-icon: bool,
+}
+
+export struct IconPackEntry {
+    package-id: string,
+    label: string,
+    selected: bool,
 }
 
 component MandalaMark inherits Rectangle {
@@ -86,6 +94,8 @@ export component MainWindow inherits Window {
     in property <int> battery-level: -1;
     in property <string> storage-free: "";
     in property <int> icon-shape: 0;
+    in property <[IconPackEntry]> icon-packs;
+    in property <bool> show-icon-packs: false;
     in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
@@ -96,11 +106,20 @@ export component MainWindow inherits Window {
     callback toggle-hidden();
     callback open-notifications();
     callback cycle-shape();
+    callback open-icon-packs();
+    callback close-icon-packs();
+    callback select-icon-pack(package: string);
 
     title: "Mandala";
     preferred-width: 400px;
     preferred-height: 860px;
     background: @linear-gradient(180deg, #0c0c11 0%, #08080a 55%, #08080a 100%);
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
 
     VerticalLayout {
         padding-top: 48px;
@@ -318,7 +337,13 @@ export component MainWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 spacing: 8px;
-                                Rectangle {
+                                if app.has-icon: Image {
+                                    width: 24px;
+                                    height: 24px;
+                                    source: app.icon;
+                                    image-fit: contain;
+                                }
+                                if !app.has-icon: Rectangle {
                                     width: 24px;
                                     height: 24px;
                                     border-radius: 7px;
@@ -381,7 +406,13 @@ export component MainWindow inherits Window {
                             padding-right: 16px;
                             spacing: 14px;
 
-                            if !app.is-header: Rectangle {
+                            if !app.is-header && app.has-icon: Image {
+                                width: 36px;
+                                height: 36px;
+                                source: app.icon;
+                                image-fit: contain;
+                            }
+                            if !app.is-header && !app.has-icon: Rectangle {
                                 width: 36px;
                                 height: 36px;
                                 border-radius: root.icon-shape == 1 ? 18px : (root.icon-shape == 2 ? 13px : 11px);
@@ -511,7 +542,29 @@ export component MainWindow inherits Window {
                 }
             }
             Rectangle {
-                width: 72px;
+                width: 62px;
+                height: 32px;
+                border-radius: 16px;
+                background: icons-touch.pressed ? #1c1c24 : transparent;
+                border-width: 1px;
+                border-color: #1b1b22;
+                Text {
+                    text: "ICONS";
+                    color: #8a8a96;
+                    font-size: 10px;
+                    letter-spacing: 1px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                icons-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open-icon-packs();
+                    }
+                }
+            }
+            Rectangle {
+                width: 62px;
                 height: 32px;
                 border-radius: 16px;
                 background: shape-touch.pressed ? #1c1c24 : transparent;
@@ -533,7 +586,7 @@ export component MainWindow inherits Window {
                 }
             }
             Rectangle {
-                width: 88px;
+                width: 72px;
                 height: 32px;
                 border-radius: 16px;
                 background: refresh-touch.pressed ? #1c1c24 : transparent;
@@ -547,6 +600,103 @@ export component MainWindow inherits Window {
                     mouse-cursor: pointer;
                     clicked => {
                         root.refresh();
+                    }
+                }
+            }
+        }
+    }
+
+        // Icon pack picker overlay
+        if root.show-icon-packs: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: #08080af2;
+
+            Rectangle {
+                x: 28px;
+                y: 110px;
+                width: parent.width - 56px;
+                height: parent.height - 220px;
+                border-radius: 22px;
+                background: #101015;
+                border-width: 1px;
+                border-color: #1b1b22;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "ICON PACK";
+                            color: #d8b26a;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 3px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: close-touch.pressed ? #1c1c24 : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: #8a8a96;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-icon-packs();
+                                }
+                            }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for pack in root.icon-packs: Rectangle {
+                                height: 48px;
+                                border-radius: 14px;
+                                background: pack-touch.pressed ? #1c1c24 : (pack.selected ? #1a1712 : #0f0f14);
+                                border-width: 1px;
+                                border-color: pack.selected ? #4a3e2c : #1b1b22;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 10px;
+                                    Text {
+                                        text: pack.label;
+                                        color: pack.selected ? #f4f1e9 : #c9c6d0;
+                                        font-size: 14px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: pack.selected ? "✓" : "";
+                                        color: #d8b26a;
+                                        font-size: 15px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                pack-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.select-icon-pack(pack.package-id);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

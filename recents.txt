@@ -1,0 +1,4 @@
+com.android.contacts
+com.android.maps
+com.android.calendar
+com.android.gallery

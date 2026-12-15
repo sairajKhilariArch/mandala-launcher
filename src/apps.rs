@@ -13,9 +13,17 @@ pub struct AppData {
     pub activity: String,
 }
 
+/// One installed icon pack app.
+#[derive(Clone, Debug)]
+pub struct IconPack {
+    pub package: String,
+    pub label: String,
+}
+
 #[cfg(not(target_os = "android"))]
 mod platform {
-    use super::AppData;
+    use super::{AppData, IconPack};
+    use std::collections::HashMap;
 
     const DEMO: &[(&str, &str)] = &[
         ("com.android.calculator", "Calculator"),
@@ -85,6 +93,32 @@ mod platform {
         Ok(())
     }
 
+    pub fn list_icon_packs() -> Vec<IconPack> {
+        Vec::new()
+    }
+
+    pub fn load_icon_pack() -> String {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("icon_pack.txt")) {
+                return text.trim().to_string();
+            }
+        }
+        String::new()
+    }
+
+    pub fn save_icon_pack(package: &str) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("icon_pack.txt"), package)
+                .map_err(|error| format!("Could not save icon pack: {error}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn pack_icon_paths(_pack: &str, _apps: &[AppData]) -> HashMap<String, String> {
+        HashMap::new()
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         std::env::current_dir().ok()
     }
@@ -92,10 +126,10 @@ mod platform {
 
 #[cfg(target_os = "android")]
 mod platform {
-    use super::AppData;
+    use super::{AppData, IconPack};
     use jni::objects::{JObject, JString, JValue};
     use jni::{JNIEnv, JavaVM};
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     const OWN_PACKAGE: &str = "org.mandala.launcher";
 
@@ -495,6 +529,661 @@ mod platform {
         .flatten()
     }
 
+    const ICON_PACK_ACTIONS: &[&str] = &[
+        "com.novalauncher.THEME",
+        "org.adw.launcher.THEMES",
+        "org.adw.ActivityStarter.THEMES",
+        "com.anddoes.launcher.THEME",
+        "com.teslacoilsw.launcher.THEME",
+    ];
+
+    fn clear_exception(env: &mut JNIEnv<'_>) {
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+    }
+
+    fn sanitize(text: &str) -> String {
+        text.chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect()
+    }
+
+    fn parse_component(text: &str) -> Option<(String, String)> {
+        let trimmed = text.trim();
+        let inner = trimmed
+            .strip_prefix("ComponentInfo{")
+            .and_then(|value| value.strip_suffix('}'))
+            .unwrap_or(trimmed);
+        let (package, class) = inner.split_once('/')?;
+        if package.is_empty() || class.is_empty() {
+            return None;
+        }
+        Some((package.to_string(), class.to_string()))
+    }
+
+    pub fn list_icon_packs() -> Vec<IconPack> {
+        with_activity(|env, activity| {
+            let manager = env
+                .call_method(
+                    activity,
+                    "getPackageManager",
+                    "()Landroid/content/pm/PackageManager;",
+                    &[],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("PackageManager: {error}"))?;
+            let intent_class = env
+                .find_class("android/content/Intent")
+                .map_err(|error| format!("Intent: {error}"))?;
+            let mut seen = HashSet::new();
+            let mut packs: Vec<IconPack> = Vec::new();
+
+            for action_name in ICON_PACK_ACTIONS {
+                let intent = env
+                    .new_object(&intent_class, "()V", &[])
+                    .map_err(|error| format!("Intent: {error}"))?;
+                let action = env
+                    .new_string(action_name)
+                    .map_err(|error| format!("Intent: {error}"))?;
+                if env
+                    .call_method(
+                        &intent,
+                        "setAction",
+                        "(Ljava/lang/String;)Landroid/content/Intent;",
+                        &[JValue::Object(&action)],
+                    )
+                    .is_err()
+                {
+                    clear_exception(env);
+                    continue;
+                }
+                let resolved = match env
+                    .call_method(
+                        &manager,
+                        "queryIntentActivities",
+                        "(Landroid/content/Intent;I)Ljava/util/List;",
+                        &[JValue::Object(&intent), JValue::Int(0)],
+                    )
+                    .and_then(|value| value.l())
+                {
+                    Ok(value) if !value.is_null() => value,
+                    _ => {
+                        clear_exception(env);
+                        continue;
+                    }
+                };
+                let count = env
+                    .call_method(&resolved, "size", "()I", &[])
+                    .and_then(|value| value.i())
+                    .unwrap_or(0);
+                for index in 0..count {
+                    let info = match env
+                        .call_method(
+                            &resolved,
+                            "get",
+                            "(I)Ljava/lang/Object;",
+                            &[JValue::Int(index)],
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    let activity_info = match env
+                        .get_field(
+                            &info,
+                            "activityInfo",
+                            "Landroid/content/pm/ActivityInfo;",
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    let app_info = match env
+                        .get_field(
+                            &activity_info,
+                            "applicationInfo",
+                            "Landroid/content/pm/ApplicationInfo;",
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    let package_obj = match env
+                        .get_field(&app_info, "packageName", "Ljava/lang/String;")
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    let package = match java_string(env, package_obj) {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    if package == OWN_PACKAGE || !seen.insert(package.clone()) {
+                        continue;
+                    }
+                    let mut label = String::new();
+                    if let Ok(label_obj) = env
+                        .call_method(
+                            &manager,
+                            "getApplicationLabel",
+                            "(Landroid/content/pm/ApplicationInfo;)Ljava/lang/CharSequence;",
+                            &[JValue::Object(&app_info)],
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        if !label_obj.is_null() {
+                            if let Ok(text_obj) = env
+                                .call_method(&label_obj, "toString", "()Ljava/lang/String;", &[])
+                                .and_then(|value| value.l())
+                            {
+                                if let Ok(text) = java_string(env, text_obj) {
+                                    label = text.trim().to_string();
+                                }
+                            }
+                        }
+                    }
+                    clear_exception(env);
+                    if label.is_empty() {
+                        label = package.clone();
+                    }
+                    packs.push(IconPack { package, label });
+                }
+            }
+            packs.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+            Ok(packs)
+        })
+        .unwrap_or_default()
+    }
+
+    pub fn load_icon_pack() -> String {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("icon_pack.txt")) {
+                return text.trim().to_string();
+            }
+        }
+        String::new()
+    }
+
+    pub fn save_icon_pack(package: &str) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("icon_pack.txt"), package)
+                .map_err(|error| format!("Could not save icon pack: {error}"))?;
+        }
+        Ok(())
+    }
+
+    fn render_pack_icon(
+        env: &mut JNIEnv<'_>,
+        resources: &JObject<'_>,
+        pack: &str,
+        drawable_name: &str,
+        out_dir: &str,
+        file_label: &str,
+    ) -> Result<String, String> {
+        let name = env
+            .new_string(drawable_name)
+            .map_err(|error| format!("Icon: {error}"))?;
+        let kind = env
+            .new_string("drawable")
+            .map_err(|error| format!("Icon: {error}"))?;
+        let package = env
+            .new_string(pack)
+            .map_err(|error| format!("Icon: {error}"))?;
+        let mut id = env
+            .call_method(
+                resources,
+                "getIdentifier",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+                &[
+                    JValue::Object(&name),
+                    JValue::Object(&kind),
+                    JValue::Object(&package),
+                ],
+            )
+            .and_then(|value| value.i())
+            .unwrap_or(0);
+        if id == 0 {
+            let mipmap = env
+                .new_string("mipmap")
+                .map_err(|error| format!("Icon: {error}"))?;
+            id = env
+                .call_method(
+                    resources,
+                    "getIdentifier",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+                    &[
+                        JValue::Object(&name),
+                        JValue::Object(&mipmap),
+                        JValue::Object(&package),
+                    ],
+                )
+                .and_then(|value| value.i())
+                .unwrap_or(0);
+        }
+        if id == 0 {
+            return Err("no icon resource".into());
+        }
+        let drawable = env
+            .call_method(
+                resources,
+                "getDrawable",
+                "(I)Landroid/graphics/drawable/Drawable;",
+                &[JValue::Int(id)],
+            )
+            .and_then(|value| value.l())
+            .map_err(|error| format!("Icon drawable: {error}"))?;
+        if drawable.is_null() {
+            return Err("no icon drawable".into());
+        }
+        let mut width = env
+            .call_method(&drawable, "getIntrinsicWidth", "()I", &[])
+            .and_then(|value| value.i())
+            .unwrap_or(0);
+        let mut height = env
+            .call_method(&drawable, "getIntrinsicHeight", "()I", &[])
+            .and_then(|value| value.i())
+            .unwrap_or(0);
+        if width <= 0 || height <= 0 {
+            width = 144;
+            height = 144;
+        }
+        let limit = 192;
+        if width > limit || height > limit {
+            let scale = limit as f32 / width.max(height) as f32;
+            width = ((width as f32 * scale) as i32).max(1);
+            height = ((height as f32 * scale) as i32).max(1);
+        }
+        let config_class = env
+            .find_class("android/graphics/Bitmap$Config")
+            .map_err(|error| format!("Bitmap: {error}"))?;
+        let config = env
+            .get_static_field(
+                &config_class,
+                "ARGB_8888",
+                "Landroid/graphics/Bitmap$Config;",
+            )
+            .and_then(|value| value.l())
+            .map_err(|error| format!("Bitmap: {error}"))?;
+        let bitmap_class = env
+            .find_class("android/graphics/Bitmap")
+            .map_err(|error| format!("Bitmap: {error}"))?;
+        let bitmap = env
+            .call_static_method(
+                &bitmap_class,
+                "createBitmap",
+                "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
+                &[
+                    JValue::Int(width),
+                    JValue::Int(height),
+                    JValue::Object(&config),
+                ],
+            )
+            .and_then(|value| value.l())
+            .map_err(|error| format!("Bitmap: {error}"))?;
+        let canvas_class = env
+            .find_class("android/graphics/Canvas")
+            .map_err(|error| format!("Canvas: {error}"))?;
+        let canvas = env
+            .new_object(
+                &canvas_class,
+                "(Landroid/graphics/Bitmap;)V",
+                &[JValue::Object(&bitmap)],
+            )
+            .map_err(|error| format!("Canvas: {error}"))?;
+        env.call_method(
+            &drawable,
+            "setBounds",
+            "(IIII)V",
+            &[
+                JValue::Int(0),
+                JValue::Int(0),
+                JValue::Int(width),
+                JValue::Int(height),
+            ],
+        )
+        .map_err(|error| format!("Icon draw: {error}"))?;
+        env.call_method(
+            &drawable,
+            "draw",
+            "(Landroid/graphics/Canvas;)V",
+            &[JValue::Object(&canvas)],
+        )
+        .map_err(|error| format!("Icon draw: {error}"))?;
+
+        let out_path = format!("{out_dir}/{file_label}.png");
+        let out_string = env
+            .new_string(&out_path)
+            .map_err(|error| format!("Icon file: {error}"))?;
+        let stream_class = env
+            .find_class("java/io/FileOutputStream")
+            .map_err(|error| format!("Icon file: {error}"))?;
+        let stream = env
+            .new_object(
+                &stream_class,
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&out_string)],
+            )
+            .map_err(|error| format!("Icon file: {error}"))?;
+        let format_class = env
+            .find_class("android/graphics/Bitmap$CompressFormat")
+            .map_err(|error| format!("Icon file: {error}"))?;
+        let png = env
+            .get_static_field(
+                &format_class,
+                "PNG",
+                "Landroid/graphics/Bitmap$CompressFormat;",
+            )
+            .and_then(|value| value.l())
+            .map_err(|error| format!("Icon file: {error}"))?;
+        env.call_method(
+            &bitmap,
+            "compress",
+            "(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z",
+            &[
+                JValue::Object(&png),
+                JValue::Int(100),
+                JValue::Object(&stream),
+            ],
+        )
+        .map_err(|error| format!("Icon compress: {error}"))?;
+        let _ = env.call_method(&stream, "close", "()V", &[]);
+        Ok(out_path)
+    }
+
+    pub fn pack_icon_paths(pack: &str, apps: &[AppData]) -> HashMap<String, String> {
+        if pack.is_empty() {
+            return HashMap::new();
+        }
+        with_activity(|env, activity| {
+            let manager = env
+                .call_method(
+                    activity,
+                    "getPackageManager",
+                    "()Landroid/content/pm/PackageManager;",
+                    &[],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("PackageManager: {error}"))?;
+            let pack_name = env
+                .new_string(pack)
+                .map_err(|error| format!("Icon pack: {error}"))?;
+            let resources = env
+                .call_method(
+                    &manager,
+                    "getResourcesForApplication",
+                    "(Ljava/lang/String;)Landroid/content/res/Resources;",
+                    &[JValue::Object(&pack_name)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Icon pack: {error}"))?;
+
+            let mut filter: HashMap<String, String> = HashMap::new();
+            let xml_id = {
+                let res_name = env
+                    .new_string("appfilter")
+                    .map_err(|error| format!("Filter: {error}"))?;
+                let res_type = env
+                    .new_string("xml")
+                    .map_err(|error| format!("Filter: {error}"))?;
+                let res_pack = env
+                    .new_string(pack)
+                    .map_err(|error| format!("Filter: {error}"))?;
+                env.call_method(
+                    &resources,
+                    "getIdentifier",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+                    &[
+                        JValue::Object(&res_name),
+                        JValue::Object(&res_type),
+                        JValue::Object(&res_pack),
+                    ],
+                )
+                .and_then(|value| value.i())
+                .unwrap_or(0)
+            };
+            let mut parser: Option<JObject> = None;
+            if xml_id != 0 {
+                parser = env
+                    .call_method(
+                        &resources,
+                        "getXml",
+                        "(I)Landroid/content/res/XmlResourceParser;",
+                        &[JValue::Int(xml_id)],
+                    )
+                    .and_then(|value| value.l())
+                    .ok()
+                    .filter(|value| !value.is_null());
+            }
+            if parser.is_none() {
+                clear_exception(env);
+                let assets = env
+                    .call_method(
+                        &resources,
+                        "getAssets",
+                        "()Landroid/content/res/AssetManager;",
+                        &[],
+                    )
+                    .and_then(|value| value.l())
+                    .map_err(|error| format!("Assets: {error}"))?;
+                let file_name = env
+                    .new_string("appfilter.xml")
+                    .map_err(|error| format!("Filter: {error}"))?;
+                let stream = match env
+                    .call_method(
+                        &assets,
+                        "open",
+                        "(Ljava/lang/String;)Ljava/io/InputStream;",
+                        &[JValue::Object(&file_name)],
+                    )
+                    .and_then(|value| value.l())
+                {
+                    Ok(value) if !value.is_null() => value,
+                    _ => {
+                        clear_exception(env);
+                        return Ok(filter);
+                    }
+                };
+                let factory_class = env
+                    .find_class("org/xmlpull/v1/XmlPullParserFactory")
+                    .map_err(|error| format!("Parser: {error}"))?;
+                let factory = env
+                    .call_static_method(
+                        &factory_class,
+                        "newInstance",
+                        "()Lorg/xmlpull/v1/XmlPullParserFactory;",
+                        &[],
+                    )
+                    .and_then(|value| value.l())
+                    .map_err(|error| format!("Parser: {error}"))?;
+                let pull_parser = env
+                    .call_method(
+                        &factory,
+                        "newPullParser",
+                        "()Lorg/xmlpull/v1/XmlPullParser;",
+                        &[],
+                    )
+                    .and_then(|value| value.l())
+                    .map_err(|error| format!("Parser: {error}"))?;
+                let null = JObject::null();
+                env.call_method(
+                    &pull_parser,
+                    "setInput",
+                    "(Ljava/io/InputStream;Ljava/lang/String;)V",
+                    &[JValue::Object(&stream), JValue::Object(&null)],
+                )
+                .map_err(|error| format!("Parser: {error}"))?;
+                parser = Some(pull_parser);
+            }
+
+            if let Some(parser) = parser {
+                let null = JObject::null();
+                let component_attr = env
+                    .new_string("component")
+                    .map_err(|error| format!("Filter: {error}"))?;
+                let drawable_attr = env
+                    .new_string("drawable")
+                    .map_err(|error| format!("Filter: {error}"))?;
+                loop {
+                    let event = match env
+                        .call_method(&parser, "next", "()I", &[])
+                        .and_then(|value| value.i())
+                    {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            break;
+                        }
+                    };
+                    if event == 1 {
+                        break;
+                    }
+                    if event != 2 {
+                        continue;
+                    }
+                    let tag_obj = match env
+                        .call_method(&parser, "getName", "()Ljava/lang/String;", &[])
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) if !value.is_null() => value,
+                        _ => continue,
+                    };
+                    let tag = match java_string(env, tag_obj) {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    if tag != "item" {
+                        continue;
+                    }
+                    let component_obj = match env
+                        .call_method(
+                            &parser,
+                            "getAttributeValue",
+                            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                            &[
+                                JValue::Object(&null),
+                                JValue::Object(&component_attr),
+                            ],
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) if !value.is_null() => value,
+                        _ => continue,
+                    };
+                    let drawable_obj = match env
+                        .call_method(
+                            &parser,
+                            "getAttributeValue",
+                            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                            &[
+                                JValue::Object(&null),
+                                JValue::Object(&drawable_attr),
+                            ],
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        Ok(value) if !value.is_null() => value,
+                        _ => continue,
+                    };
+                    let component = match java_string(env, component_obj) {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    let drawable = match java_string(env, drawable_obj) {
+                        Ok(value) => value,
+                        Err(_) => {
+                            clear_exception(env);
+                            continue;
+                        }
+                    };
+                    if let Some((component_package, class)) = parse_component(&component) {
+                        let full_class = if class.starts_with('.') {
+                            format!("{component_package}{class}")
+                        } else {
+                            class
+                        };
+                        filter
+                            .entry(format!("{component_package}/{full_class}"))
+                            .or_insert_with(|| drawable.clone());
+                        filter.entry(component_package).or_insert(drawable);
+                    }
+                }
+            }
+
+            if filter.is_empty() {
+                return Ok(filter);
+            }
+
+            let cache_dir = env
+                .call_method(activity, "getCacheDir", "()Ljava/io/File;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Cache dir: {error}"))?;
+            let cache_path_obj = env
+                .call_method(&cache_dir, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Cache dir: {error}"))?;
+            let cache_path = java_string(env, cache_path_obj)?;
+            let out_dir = format!("{cache_path}/pack_icons");
+            let _ = std::fs::create_dir_all(&out_dir);
+
+            let mut out = HashMap::new();
+            for app in apps {
+                let key = format!("{}/{}", app.package, app.activity);
+                let drawable_name = filter
+                    .get(&key)
+                    .or_else(|| filter.get(&app.package))
+                    .cloned();
+                let Some(drawable_name) = drawable_name else {
+                    continue;
+                };
+                let file_label = format!("{}_{}", sanitize(pack), sanitize(&app.package));
+                match render_pack_icon(
+                    env,
+                    &resources,
+                    pack,
+                    &drawable_name,
+                    &out_dir,
+                    &file_label,
+                ) {
+                    Ok(path) => {
+                        out.insert(app.package.clone(), path);
+                    }
+                    Err(_) => {
+                        clear_exception(env);
+                    }
+                }
+            }
+            Ok(out)
+        })
+        .unwrap_or_default()
+    }
+
     pub fn load_icon_shape() -> i32 {
         if let Some(dir) = data_dir() {
             if let Ok(text) = std::fs::read_to_string(dir.join("config.txt")) {
@@ -532,7 +1221,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, data_dir};
+pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, data_dir};
 
 /// Load the set of pinned package names from disk.
 pub fn load_pinned() -> HashSet<String> {
