@@ -1,6 +1,6 @@
 [package]
 name = "mandala-launcher"
-version = "5.0.18"
+version = "5.0.19"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT"
@@ -15,8 +15,13 @@ name = "mandala-launcher"
 path = "src/main.rs"
 
 [dependencies]
-slint = { version = "1.18", default-features = false, features = ["compat-1-2"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+slint = { version = "1.18", default-features = false, features = [
+    "compat-1-2",
+] }
+chrono = { version = "0.4", default-features = false, features = [
+    "clock",
+    "std",
+] }
 
 # Desktop preview. Keep winit off Android: it would pull a second
 # android-activity glue next to Slint's own NativeActivity glue.
@@ -28,7 +33,9 @@ slint = { version = "1.18", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "1.18", default-features = false, features = ["compat-1-2"] }
+slint = { version = "1.18", default-features = false, features = [
+    "compat-1-2",
+] }
 jni = "0.21"
 ndk-context = "0.1"
 
@@ -61,9 +68,13 @@ name = "android.permission.QUERY_ALL_PACKAGES"
 [[package.metadata.android.uses_permission]]
 name = "android.permission.READ_CONTACTS"
 
+# Weather widget reads Open-Meteo on the network.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
 [package.metadata.android.application]
 label = "Mandala"
-theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+theme = "@style/MandalaTheme"
 icon = "@mipmap/ic_launcher"
 
 # One NativeActivity: HOME + LAUNCHER so Mandala can be picked as the home

@@ -121,6 +121,11 @@ mod platform {
         Ok(())
     }
 
+    pub fn refresh_weather(_city: &str) -> Result<(), String> {
+        eprintln!("desktop preview: would fetch weather");
+        Ok(())
+    }
+
     pub fn notification_access_enabled() -> bool {
         false
     }
@@ -181,7 +186,7 @@ mod platform {
         if let Some(dir) = data_dir() {
             if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
                 if let Ok(value) = text.trim().parse::<i32>() {
-                    return value.clamp(0, 3);
+                    return value.clamp(0, 4);
                 }
             }
         }
@@ -761,6 +766,25 @@ mod platform {
         })
     }
 
+    pub fn refresh_weather(city: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/WeatherHelper")
+                .map_err(|error| format!("Weather: {error}"))?;
+            let city_string = env
+                .new_string(city)
+                .map_err(|error| format!("Weather: {error}"))?;
+            env.call_static_method(
+                &class,
+                "refresh",
+                "(Landroid/content/Context;Ljava/lang/String;)V",
+                &[JValue::Object(activity), JValue::Object(&city_string)],
+            )
+            .map_err(|error| format!("Weather: {error}"))?;
+            Ok(())
+        })
+    }
+
     pub fn open_notification_access() -> Result<(), String> {
         with_activity(|env, activity| {
             let action = env
@@ -1037,7 +1061,7 @@ mod platform {
         if let Some(dir) = data_dir() {
             if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
                 if let Ok(value) = text.trim().parse::<i32>() {
-                    return value.clamp(0, 3);
+                    return value.clamp(0, 4);
                 }
             }
         }
@@ -1750,7 +1774,77 @@ mod platform {
     }
 }
 
-pub use platform::{launch, launch_action, lock_screen, import_nova, contacts_permission_granted, request_contacts_permission, search_contacts, dial_number, list, settings, open_notifications, open_notification_access, notification_access_enabled, material_you_accent, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+pub use platform::{launch, launch_action, lock_screen, import_nova, contacts_permission_granted, request_contacts_permission, search_contacts, dial_number, list, settings, open_notifications, open_notification_access, refresh_weather, notification_access_enabled, material_you_accent, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+
+/// Cached weather shown by the home screen widget.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WeatherInfo {
+    pub city: String,
+    pub temp: String,
+    pub condition: String,
+}
+
+/// Read the weather cache written by WeatherHelper.
+pub fn load_weather() -> WeatherInfo {
+    let mut info = WeatherInfo::default();
+    if let Some(dir) = data_dir() {
+        if let Ok(contents) = std::fs::read_to_string(dir.join("weather.txt")) {
+            for line in contents.lines() {
+                let Some((key, value)) = line.split_once('=') else {
+                    continue;
+                };
+                let value = value.trim().to_string();
+                match key.trim() {
+                    "city" => info.city = value,
+                    "temp" => info.temp = value,
+                    "condition" => info.condition = value,
+                    _ => {}
+                }
+            }
+        }
+    }
+    info
+}
+
+/// City name chosen by the user for the weather widget.
+pub fn load_weather_city() -> String {
+    if let Some(dir) = data_dir() {
+        if let Ok(text) = std::fs::read_to_string(dir.join("weather_city.txt")) {
+            return text.trim().to_string();
+        }
+    }
+    String::new()
+}
+
+/// Save the weather city name.
+pub fn save_weather_city(city: &str) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("weather_city.txt"), city.trim())
+            .map_err(|error| format!("Could not save weather city: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Whether the app list uses the grid view.
+pub fn load_grid_mode() -> bool {
+    if let Some(dir) = data_dir() {
+        if let Ok(text) = std::fs::read_to_string(dir.join("grid.txt")) {
+            return text.trim() == "1";
+        }
+    }
+    false
+}
+
+/// Save the app list view mode.
+pub fn save_grid_mode(grid: bool) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("grid.txt"), if grid { "1" } else { "0" })
+            .map_err(|error| format!("Could not save layout mode: {error}"))?;
+    }
+    Ok(())
+}
 
 /// Latest notification data for one package.
 #[derive(Clone, Debug, Default, PartialEq)]

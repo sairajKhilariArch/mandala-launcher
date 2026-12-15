@@ -16,6 +16,10 @@ export struct AppEntry {
     in-folder: bool,
 }
 
+export struct GridRow {
+    apps: [AppEntry],
+}
+
 export struct IconPackEntry {
     package-id: string,
     label: string,
@@ -107,18 +111,24 @@ export component MainWindow inherits Window {
     in property <int> icon-shape: 0;
     in property <int> density: 1;
     in property <int> theme: 0;
-    in property <color> bg-a: root.theme == 1 ? #f6f4ef : (root.theme == 2 ? #000000 : #0c0c11);
-    in property <color> bg-b: root.theme == 1 ? #efede7 : (root.theme == 2 ? #000000 : #08080a);
-    in property <color> card: root.theme == 1 ? #ffffff : (root.theme == 2 ? #0b0b0e : #0f0f14);
-    in property <color> panel: root.theme == 1 ? #ffffff : (root.theme == 2 ? #050507 : #101015);
-    in property <color> card-pressed: root.theme == 1 ? #e6e2d9 : (root.theme == 2 ? #16161c : #1c1c24);
-    in property <color> border-color: root.theme == 1 ? #dedad1 : (root.theme == 2 ? #1e1e24 : #1b1b22);
+    in property <bool> grid-mode: false;
+    in property <[GridRow]> grid-rows;
+    in-out property <string> weather-text: "";
+    in-out property <string> weather-city: "";
+    in-out property <string> weather-input: "";
+    in property <bool> show-weather: false;
+    in property <color> bg-a: root.theme == 4 ? #00000000 : (root.theme == 1 ? #f6f4ef : (root.theme == 2 ? #000000 : #0c0c11));
+    in property <color> bg-b: root.theme == 4 ? #00000000 : (root.theme == 1 ? #efede7 : (root.theme == 2 ? #000000 : #08080a));
+    in property <color> card: root.theme == 4 ? #0f0f14cc : (root.theme == 1 ? #ffffff : (root.theme == 2 ? #0b0b0e : #0f0f14));
+    in property <color> panel: root.theme == 4 ? #101015e0 : (root.theme == 1 ? #ffffff : (root.theme == 2 ? #050507 : #101015));
+    in property <color> card-pressed: root.theme == 4 ? #1c1c24d9 : (root.theme == 1 ? #e6e2d9 : (root.theme == 2 ? #16161c : #1c1c24));
+    in property <color> border-color: root.theme == 4 ? #ffffff2b : (root.theme == 1 ? #dedad1 : (root.theme == 2 ? #1e1e24 : #1b1b22));
     in property <color> text-primary: root.theme == 1 ? #1b1a17 : #f4f1e9;
     in property <color> text-label: root.theme == 1 ? #262520 : #e8e5ee;
     in property <color> text-secondary: root.theme == 1 ? #6a6860 : #8a8a96;
     in property <color> text-muted: root.theme == 1 ? #9a978d : #56565f;
     in property <color> error: root.theme == 1 ? #b5544f : #cf8b8b;
-    in property <color> overlay: root.theme == 1 ? #f6f4efe6 : #08080af2;
+    in property <color> overlay: root.theme == 4 ? #08080ab8 : (root.theme == 1 ? #f6f4efe6 : #08080af2);
     in property <color> my-accent: #d8b26a;
     in property <color> accent: root.theme == 3 ? root.my-accent : (root.theme == 1 ? #a87d2a : #d8b26a);
     in property <[IconPackEntry]> icon-packs;
@@ -148,6 +158,10 @@ export component MainWindow inherits Window {
     callback cycle-shape();
     callback cycle-density();
     callback cycle-theme();
+    callback toggle-grid();
+    callback open-weather();
+    callback close-weather();
+    callback save-weather();
     callback open-icon-packs();
     callback close-icon-packs();
     callback select-icon-pack(package: string);
@@ -173,7 +187,7 @@ export component MainWindow inherits Window {
     title: "Mandala";
     preferred-width: 400px;
     preferred-height: 860px;
-    background: @linear-gradient(180deg, root.bg-a 0%, root.bg-b 55%, root.bg-b 100%);
+    background: root.theme == 4 ? transparent : @linear-gradient(180deg, root.bg-a 0%, root.bg-b 55%, root.bg-b 100%);
 
     Rectangle {
         x: 0px;
@@ -404,6 +418,53 @@ export component MainWindow inherits Window {
             }
         }
 
+        // Weather widget
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 12px;
+            Rectangle {
+                height: 38px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: weather-touch.pressed ? root.card-pressed : root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "WTR";
+                        color: root.text-muted;
+                        font-size: 10px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.weather-text == "" ? "Set city" : root.weather-text;
+                        color: root.weather-text == "" ? root.text-muted : root.text-label;
+                        font-size: 13px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: "›";
+                        color: root.text-muted;
+                        font-size: 16px;
+                        vertical-alignment: center;
+                    }
+                }
+                weather-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open-weather();
+                    }
+                }
+            }
+        }
+
         // Notes widget
         HorizontalLayout {
             padding-left: 28px;
@@ -589,7 +650,7 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
             clip: true;
 
-            ScrollView {
+            if !root.grid-mode: ScrollView {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
@@ -741,7 +802,96 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.apps.length == 0: Text {
+            if root.grid-mode: ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+
+                GridLayout {
+                    padding-left: root.density == 0 ? 16px : (root.density == 2 ? 36px : 28px);
+                    padding-right: root.density == 0 ? 16px : (root.density == 2 ? 36px : 28px);
+                    padding-top: 4px;
+                    padding-bottom: 20px;
+                    spacing: 10px;
+
+                    for row in root.grid-rows: Row {
+                        for app in row.apps: Rectangle {
+                            width: (root.width - 2 * (root.density == 0 ? 16px : (root.density == 2 ? 36px : 28px)) - 30px) / 4;
+                            height: 96px;
+                            border-radius: 18px;
+                            background: grid-touch.pressed ? root.card-pressed : root.card;
+                            border-width: 1px;
+                            border-color: root.border-color;
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                padding-top: 10px;
+                                padding-bottom: 8px;
+
+                                Rectangle {
+                                    width: 42px;
+                                    height: 42px;
+                                    background: transparent;
+                                    if app.has-icon: Image {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: app.icon;
+                                        image-fit: contain;
+                                    }
+                                    if !app.has-icon: Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        border-radius: root.icon-shape == 1 ? 21px : (root.icon-shape == 2 ? 15px : 13px);
+                                        background: app.tint;
+                                        Text {
+                                            text: app.letter;
+                                            color: #0b0b0e;
+                                            font-size: 17px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    if app.badge > 0: Rectangle {
+                                        x: parent.width - self.width + 4px;
+                                        y: -4px;
+                                        width: app.badge > 9 ? 20px : 16px;
+                                        height: 16px;
+                                        border-radius: 8px;
+                                        background: #d8574f;
+                                        Text {
+                                            text: app.badge > 99 ? "99+" : "\{app.badge}";
+                                            color: #ffffff;
+                                            font-size: 8px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: app.label;
+                                    color: root.text-label;
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            grid-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.launch(app.package-id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (root.grid-mode && root.grid-rows.length == 0) || (!root.grid-mode && root.apps.length == 0): Text {
                 text: root.empty-text;
                 color: root.text-muted;
                 font-size: 13px;
@@ -947,6 +1097,111 @@ export component MainWindow inherits Window {
             }
         }
     }
+
+        // Weather city overlay
+        if root.show-weather: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: root.overlay;
+
+            Rectangle {
+                x: 28px;
+                y: 190px;
+                width: parent.width - 56px;
+                height: 230px;
+                border-radius: 22px;
+                background: root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "WEATHER CITY";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 3px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: weather-close-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            weather-close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-weather();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 46px;
+                        border-radius: 14px;
+                        background: root.card;
+                        border-width: 1px;
+                        border-color: root.border-color;
+                        TextInput {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            text <=> root.weather-input;
+                            color: root.text-primary;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                        if root.weather-input == "": Text {
+                            x: 12px;
+                            height: parent.height;
+                            text: "City name";
+                            color: root.text-muted;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 42px;
+                        border-radius: 14px;
+                        background: weather-save-touch.pressed ? root.card-pressed : root.card;
+                        border-width: 1px;
+                        border-color: root.border-color;
+                        Text {
+                            text: "SAVE CITY";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 1px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        weather-save-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.save-weather();
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Note editor overlay
         if root.show-note: Rectangle {
@@ -1542,7 +1797,7 @@ export component MainWindow inherits Window {
                                         vertical-alignment: center;
                                     }
                                     Text {
-                                        text: root.theme == 0 ? "DARK" : (root.theme == 1 ? "LIGHT" : (root.theme == 2 ? "AMOLED" : "MATERIAL YOU"));
+                                        text: root.theme == 0 ? "DARK" : (root.theme == 1 ? "LIGHT" : (root.theme == 2 ? "AMOLED" : (root.theme == 3 ? "MATERIAL YOU" : "WALLPAPER")));
                                         color: root.text-label;
                                         font-size: 12px;
                                         font-weight: 600;
@@ -1621,6 +1876,75 @@ export component MainWindow inherits Window {
                                     mouse-cursor: pointer;
                                     clicked => {
                                         root.cycle-density();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: grid-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "APP LIST";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.grid-mode ? "GRID" : "LIST";
+                                        color: root.text-label;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                grid-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.toggle-grid();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: weather-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "WEATHER CITY";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.weather-city == "" ? "SET" : root.weather-city;
+                                        color: root.text-label;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                weather-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-weather();
                                     }
                                 }
                             }

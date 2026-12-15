@@ -14,8 +14,9 @@ no Kotlin, no Java and no Gradle.
 - Tap an app to open it. Refresh reads the list again.
 - Declares the HOME category, so Mandala can be set as the home screen.
 
-Mandala asks only for `QUERY_ALL_PACKAGES` (needed to list apps). It has no
-internet permission and stores nothing.
+Mandala asks for `QUERY_ALL_PACKAGES` (needed to list apps), `READ_CONTACTS`
+(optional, for contact search) and `INTERNET` (for the weather widget, which
+uses Open-Meteo). Settings are stored only in the app's private files folder.
 
 ## Preview on a desktop
 

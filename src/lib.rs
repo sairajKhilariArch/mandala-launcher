@@ -230,6 +230,21 @@ fn apply_filter(
         })
         .collect();
 
+    let mut grid_sorted: Vec<&AppData> = filtered.clone();
+    grid_sorted.sort_by(|a, b| {
+        let a_pinned = pinned.contains(&a.package);
+        let b_pinned = pinned.contains(&b.package);
+        if a_pinned != b_pinned {
+            return b_pinned.cmp(&a_pinned);
+        }
+        a.label.to_lowercase().cmp(&b.label.to_lowercase())
+    });
+    let grid_entries: Vec<AppEntry> = grid_sorted
+        .iter()
+        .copied()
+        .map(|app| to_entry(app, &pinned, &hidden, false, &icons, &badges))
+        .collect();
+
     let mut entries: Vec<AppEntry> = Vec::new();
     if !query.is_empty() {
         let mut flat: Vec<AppEntry> = filtered
@@ -310,7 +325,14 @@ fn apply_filter(
         .collect();
     ui.set_dock(ModelRc::new(VecModel::from(dock_entries)));
     ui.set_hidden_count(hidden.len() as i32);
+    let grid_rows: Vec<GridRow> = grid_entries
+        .chunks(4)
+        .map(|chunk| GridRow {
+            apps: ModelRc::new(VecModel::from(chunk.to_vec())),
+        })
+        .collect();
     let none = entries.is_empty();
+    ui.set_grid_rows(ModelRc::new(VecModel::from(grid_rows)));
     ui.set_apps(ModelRc::new(VecModel::from(entries)));
     if none {
         ui.set_empty_text(
@@ -484,9 +506,41 @@ fn reload(
     }
 }
 
+/// Build the weather widget text from the saved city and cached weather.
+fn update_weather(ui: &MainWindow) {
+    let city = ui.get_weather_city().to_string();
+    if city.is_empty() {
+        ui.set_weather_text("".into());
+        return;
+    }
+    let info = apps::load_weather();
+    let shown_city = if info.city.is_empty() {
+        city
+    } else {
+        info.city.clone()
+    };
+    let text = if info.temp.is_empty() {
+        let condition = if info.condition.is_empty() {
+            "Loading..."
+        } else {
+            info.condition.as_str()
+        };
+        format!("{shown_city} · {condition}")
+    } else if info.condition.is_empty() {
+        format!("{shown_city} · {}", info.temp)
+    } else {
+        format!("{shown_city} · {} {}", info.temp, info.condition)
+    };
+    if ui.get_weather_text() != text {
+        ui.set_weather_text(text.into());
+    }
+}
+
 fn start_clock(ui: &MainWindow) -> slint::Timer {
+    let ticks = Rc::new(Cell::new(0u32));
     let update = {
         let weak = ui.as_weak();
+        let ticks = ticks.clone();
         move || {
             if let Some(ui) = weak.upgrade() {
                 let now = chrono::Local::now();
@@ -497,6 +551,15 @@ fn start_clock(ui: &MainWindow) -> slint::Timer {
                 }
                 if let Some(free) = apps::storage_free_gb() {
                     ui.set_storage_free(format!("{:.1} GB free", free).into());
+                }
+                update_weather(&ui);
+                let count = ticks.get().wrapping_add(1);
+                ticks.set(count);
+                if count % 1800 == 0 {
+                    let city = ui.get_weather_city().to_string();
+                    if !city.is_empty() {
+                        let _ = apps::refresh_weather(&city);
+                    }
                 }
             }
         }
@@ -523,6 +586,7 @@ fn export_backup(
     out.push_str(&format!("shape={}\n", ui.get_icon_shape()));
     out.push_str(&format!("density={}\n", ui.get_density()));
     out.push_str(&format!("theme={}\n", ui.get_theme()));
+    out.push_str(&format!("grid={}\n", if ui.get_grid_mode() { 1 } else { 0 }));
     out.push_str(&format!("icon_pack={}\n", current_pack.borrow()));
     for package in pinned.borrow().iter() {
         out.push_str(&format!("pinned={package}\n"));
@@ -560,6 +624,7 @@ fn import_backup(
     let mut shape = ui.get_icon_shape();
     let mut density = ui.get_density();
     let mut theme = ui.get_theme();
+    let mut grid = ui.get_grid_mode();
     let mut pack = current_pack.borrow().clone();
     for line in contents.lines() {
         let line = line.trim();
@@ -569,7 +634,8 @@ fn import_backup(
         match key {
             "shape" => shape = value.parse::<i32>().unwrap_or(shape).clamp(0, 2),
             "density" => density = value.parse::<i32>().unwrap_or(density).clamp(0, 2),
-            "theme" => theme = value.parse::<i32>().unwrap_or(theme).clamp(0, 2),
+            "theme" => theme = value.parse::<i32>().unwrap_or(theme).clamp(0, 4),
+            "grid" => grid = value.trim() == "1",
             "icon_pack" => pack = value.to_string(),
             "pinned" if !value.is_empty() => {
                 pinned_set.insert(value.to_string());
@@ -608,10 +674,12 @@ fn import_backup(
     let _ = apps::save_icon_shape(shape);
     let _ = apps::save_density(density);
     let _ = apps::save_theme(theme);
+    let _ = apps::save_grid_mode(grid);
     let _ = apps::save_icon_pack(&current_pack.borrow());
     ui.set_icon_shape(shape);
     ui.set_density(density);
     ui.set_theme(theme);
+    ui.set_grid_mode(grid);
     Ok(format!("Loaded from {}", path.display()))
 }
 
@@ -671,7 +739,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.set_icon_shape(apps::load_icon_shape());
     ui.set_density(apps::load_density());
     ui.set_theme(apps::load_theme());
+    ui.set_grid_mode(apps::load_grid_mode());
     ui.set_note_text(apps::load_note().into());
+    let saved_city = apps::load_weather_city();
+    ui.set_weather_city(saved_city.as_str().into());
+    ui.set_weather_input(saved_city.as_str().into());
+    update_weather(&ui);
+    if !saved_city.is_empty() {
+        let _ = apps::refresh_weather(&saved_city);
+    }
     if let Some(argb) = apps::material_you_accent() {
         ui.set_my_accent(lifted_accent(argb));
     }
@@ -901,7 +977,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         ui.on_cycle_theme(move || {
             if let Some(ui) = weak.upgrade() {
-                let next = (ui.get_theme() + 1) % 4;
+                let next = (ui.get_theme() + 1) % 5;
                 ui.set_theme(next);
                 if next == 3 {
                     if let Some(argb) = apps::material_you_accent() {
@@ -909,6 +985,57 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                 }
                 let _ = apps::save_theme(next);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_toggle_grid(move || {
+            if let Some(ui) = weak.upgrade() {
+                let next = !ui.get_grid_mode();
+                ui.set_grid_mode(next);
+                let _ = apps::save_grid_mode(next);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_open_weather(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_backup(false);
+                ui.set_weather_input(ui.get_weather_city());
+                ui.set_show_weather(true);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_weather(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_weather(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_save_weather(move || {
+            if let Some(ui) = weak.upgrade() {
+                let city = ui.get_weather_input().trim().to_string();
+                let city: String = city.chars().take(40).collect();
+                if let Err(error) = apps::save_weather_city(&city) {
+                    ui.set_status(error.into());
+                } else {
+                    ui.set_weather_city(city.as_str().into());
+                    ui.set_weather_text("".into());
+                    if !city.is_empty() {
+                        let _ = apps::refresh_weather(&city);
+                    }
+                    update_weather(&ui);
+                    ui.set_status("".into());
+                }
+                ui.set_show_weather(false);
             }
         });
     }
