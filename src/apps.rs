@@ -35,6 +35,7 @@ pub fn action_intent(id: &str) -> Option<&'static str> {
         "notification_access" => Some("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
         "date" => Some("android.settings.DATE_SETTINGS"),
         "accessibility" => Some("android.settings.ACCESSIBILITY_SETTINGS"),
+        "default_home" => Some("android.settings.HOME_SETTINGS"),
         _ => None,
     }
 }
@@ -82,6 +83,27 @@ mod platform {
     pub fn lock_screen() -> Result<bool, String> {
         eprintln!("desktop preview: would lock the screen");
         Ok(true)
+    }
+
+    pub fn import_nova() -> Result<String, String> {
+        Err("Nova import is only available on Android.".into())
+    }
+
+    pub fn contacts_permission_granted() -> bool {
+        false
+    }
+
+    pub fn request_contacts_permission() {
+        eprintln!("desktop preview: would request contacts permission");
+    }
+
+    pub fn search_contacts(_query: &str) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    pub fn dial_number(_number: &str) -> Result<(), String> {
+        eprintln!("desktop preview: would dial");
+        Ok(())
     }
 
     pub fn settings() -> Result<(), String> {
@@ -554,6 +576,114 @@ mod platform {
             )
             .map_err(|error| format!("Could not open accessibility settings: {error}"))?;
             Ok(false)
+        })
+    }
+
+    pub fn contacts_permission_granted() -> bool {
+        with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/ContactsHelper")
+                .map_err(|error| format!("Contacts: {error}"))?;
+            let granted = env
+                .call_static_method(
+                    &class,
+                    "hasPermission",
+                    "(Landroid/content/Context;)Z",
+                    &[JValue::Object(activity)],
+                )
+                .and_then(|value| value.z())
+                .unwrap_or(false);
+            Ok(granted)
+        })
+        .unwrap_or(false)
+    }
+
+    pub fn request_contacts_permission() {
+        let _ = with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/ContactsHelper")
+                .map_err(|error| format!("Contacts: {error}"))?;
+            env.call_static_method(
+                &class,
+                "requestPermission",
+                "(Landroid/app/Activity;)V",
+                &[JValue::Object(activity)],
+            )
+            .map_err(|error| format!("Contacts: {error}"))?;
+            Ok(())
+        });
+    }
+
+    pub fn search_contacts(query: &str) -> Vec<(String, String)> {
+        let mut contacts = Vec::new();
+        let result = with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/ContactsHelper")
+                .map_err(|error| format!("Contacts: {error}"))?;
+            let query_string = env
+                .new_string(query)
+                .map_err(|error| format!("Contacts: {error}"))?;
+            let text_obj = env
+                .call_static_method(
+                    &class,
+                    "search",
+                    "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(activity), JValue::Object(&query_string)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Contacts: {error}"))?;
+            if text_obj.is_null() {
+                return Ok(String::new());
+            }
+            java_string(env, text_obj)
+        });
+        if let Ok(text) = result {
+            for line in text.lines() {
+                if let Some((name, number)) = line.split_once('|') {
+                    contacts.push((name.trim().to_string(), number.trim().to_string()));
+                }
+            }
+        }
+        contacts
+    }
+
+    pub fn dial_number(number: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/ContactsHelper")
+                .map_err(|error| format!("Contacts: {error}"))?;
+            let number_string = env
+                .new_string(number)
+                .map_err(|error| format!("Contacts: {error}"))?;
+            env.call_static_method(
+                &class,
+                "dial",
+                "(Landroid/content/Context;Ljava/lang/String;)V",
+                &[JValue::Object(activity), JValue::Object(&number_string)],
+            )
+            .map_err(|error| format!("Could not open dialer: {error}"))?;
+            Ok(())
+        })
+    }
+
+    pub fn import_nova() -> Result<String, String> {
+        with_activity(|env, activity| {
+            let class = env
+                .find_class("org/mandala/launcher/NovaImporter")
+                .map_err(|error| format!("Nova import: {error}"))?;
+            let message = env
+                .call_static_method(
+                    &class,
+                    "importBackup",
+                    "(Landroid/content/Context;)Ljava/lang/String;",
+                    &[JValue::Object(activity)],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Nova import: {error}"))?;
+            if message.is_null() {
+                return Err("Nova import failed.".into());
+            }
+            java_string(env, message)
         })
     }
 
@@ -1620,7 +1750,7 @@ mod platform {
     }
 }
 
-pub use platform::{launch, launch_action, lock_screen, list, settings, open_notifications, open_notification_access, notification_access_enabled, material_you_accent, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+pub use platform::{launch, launch_action, lock_screen, import_nova, contacts_permission_granted, request_contacts_permission, search_contacts, dial_number, list, settings, open_notifications, open_notification_access, notification_access_enabled, material_you_accent, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
 
 /// Latest notification data for one package.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1711,6 +1841,59 @@ pub fn save_folders(folders: &[(String, Vec<String>)]) -> Result<(), String> {
             .map_err(|error| format!("Could not save folders: {error}"))?;
     }
     Ok(())
+}
+
+/// Load the home screen note text from disk.
+pub fn load_note() -> String {
+    if let Some(dir) = data_dir() {
+        if let Ok(text) = std::fs::read_to_string(dir.join("note.txt")) {
+            return text;
+        }
+    }
+    String::new()
+}
+
+/// Save the home screen note text to disk.
+pub fn save_note(text: &str) -> Result<(), String> {
+    if let Some(dir) = data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("note.txt"), text)
+            .map_err(|error| format!("Could not save note: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Read pinned apps and folders extracted from a Nova backup.
+pub fn load_nova_import() -> (Vec<String>, Vec<(String, Vec<String>)>) {
+    let mut pinned = Vec::new();
+    let mut folders: Vec<(String, Vec<String>)> = Vec::new();
+    if let Some(dir) = data_dir() {
+        if let Ok(contents) = std::fs::read_to_string(dir.join("nova_import.txt")) {
+            for line in contents.lines() {
+                let line = line.trim();
+                if let Some(package) = line.strip_prefix("pinned=") {
+                    let package = package.trim();
+                    if !package.is_empty() {
+                        pinned.push(package.to_string());
+                    }
+                } else if let Some(rest) = line.strip_prefix("folder=") {
+                    if let Some((name, apps)) = rest.split_once('|') {
+                        let name = name.trim();
+                        if !name.is_empty() {
+                            let apps: Vec<String> = apps
+                                .split(',')
+                                .map(|item| item.trim())
+                                .filter(|item| !item.is_empty())
+                                .map(|item| item.to_string())
+                                .collect();
+                            folders.push((name.to_string(), apps));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (pinned, folders)
 }
 
 /// Load the set of pinned package names from disk.

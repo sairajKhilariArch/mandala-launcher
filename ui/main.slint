@@ -133,6 +133,8 @@ export component MainWindow inherits Window {
     in property <[AppEntry]> folder-editor;
     in property <string> editing-folder: "";
     in-out property <string> new-folder-name;
+    in-out property <string> note-text;
+    in property <bool> show-note: false;
     in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
@@ -153,6 +155,11 @@ export component MainWindow inherits Window {
     callback close-backup();
     callback export-backup();
     callback import-backup();
+    callback import-nova();
+    callback open-default-home();
+    callback open-note();
+    callback close-note();
+    callback save-note();
     callback open-notification-access();
     callback close-folder();
     callback open-folders();
@@ -392,6 +399,53 @@ export component MainWindow inherits Window {
                         font-size: 13px;
                         font-weight: 600;
                         vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Notes widget
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 12px;
+            Rectangle {
+                height: 38px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: note-touch.pressed ? root.card-pressed : root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "NOTE";
+                        color: root.text-muted;
+                        font-size: 10px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.note-text == "" ? "Add a note" : root.note-text;
+                        color: root.note-text == "" ? root.text-muted : root.text-label;
+                        font-size: 13px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: "›";
+                        color: root.text-muted;
+                        font-size: 16px;
+                        vertical-alignment: center;
+                    }
+                }
+                note-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open-note();
                     }
                 }
             }
@@ -893,6 +947,103 @@ export component MainWindow inherits Window {
             }
         }
     }
+
+        // Note editor overlay
+        if root.show-note: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: root.overlay;
+
+            Rectangle {
+                x: 28px;
+                y: 190px;
+                width: parent.width - 56px;
+                height: 300px;
+                border-radius: 22px;
+                background: root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "NOTE";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 3px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: note-close-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            note-close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-note();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 14px;
+                        background: root.card;
+                        border-width: 1px;
+                        border-color: root.border-color;
+                        TextInput {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            text <=> root.note-text;
+                            color: root.text-primary;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 42px;
+                        border-radius: 14px;
+                        background: note-save-touch.pressed ? root.card-pressed : root.card;
+                        border-width: 1px;
+                        border-color: root.border-color;
+                        Text {
+                            text: "SAVE NOTE";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 1px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        note-save-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.save-note();
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Folder content overlay
         if root.show-folder: Rectangle {
@@ -1573,6 +1724,72 @@ export component MainWindow inherits Window {
                                 }
                             }
 
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: home-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "SET DEFAULT HOME";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                home-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-default-home();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: note-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "EDIT NOTE";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                note-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-note();
+                                    }
+                                }
+                            }
+
                             Text {
                                 text: "BACKUP & RESTORE";
                                 color: root.text-secondary;
@@ -1626,6 +1843,29 @@ export component MainWindow inherits Window {
                                         clicked => {
                                             root.import-backup();
                                         }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 42px;
+                                border-radius: 14px;
+                                background: nova-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                Text {
+                                    text: "IMPORT NOVA BACKUP";
+                                    color: root.accent;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    letter-spacing: 1px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                nova-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.import-nova();
                                     }
                                 }
                             }

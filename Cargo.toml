@@ -58,6 +58,9 @@ target_sdk_version = 35
 [[package.metadata.android.uses_permission]]
 name = "android.permission.QUERY_ALL_PACKAGES"
 
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_CONTACTS"
+
 [package.metadata.android.application]
 label = "Mandala"
 theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"

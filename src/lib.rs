@@ -6,7 +6,7 @@ mod apps;
 
 use apps::AppData;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -127,7 +127,26 @@ const QUICK_ACTIONS: &[QuickAction] = &[
     QuickAction { id: "notification_access", label: "Notification access", keywords: "notification access listener badges" },
     QuickAction { id: "date", label: "Date and time", keywords: "date time clock" },
     QuickAction { id: "accessibility", label: "Accessibility settings", keywords: "accessibility" },
+    QuickAction { id: "default_home", label: "Set default home", keywords: "default home launcher" },
 ];
+
+fn contact_entry(name: &str, number: &str) -> AppEntry {
+    AppEntry {
+        package_id: format!("contact:{number}").into(),
+        label: name.into(),
+        letter: letter_for(name),
+        tint: slint::Color::from_rgb_u8(0x7f, 0xb8, 0xa3),
+        pinned: false,
+        hidden: false,
+        is_header: false,
+        icon: Default::default(),
+        has_icon: false,
+        badge: 0,
+        preview: number.into(),
+        is_folder: false,
+        in_folder: false,
+    }
+}
 
 fn action_entry(action: &QuickAction) -> AppEntry {
     AppEntry {
@@ -224,6 +243,17 @@ fn apply_filter(
             a.label.to_lowercase().cmp(&b.label.to_lowercase())
         });
         entries = flat;
+        let contacts = if query.chars().count() >= 2 {
+            apps::search_contacts(&query)
+        } else {
+            Vec::new()
+        };
+        if !contacts.is_empty() {
+            entries.push(header_entry("Contacts"));
+            for (name, number) in contacts {
+                entries.push(contact_entry(&name, &number));
+            }
+        }
         let mut actions: Vec<AppEntry> = Vec::new();
         for action in QUICK_ACTIONS {
             if action.label.to_lowercase().contains(&query)
@@ -641,6 +671,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     ui.set_icon_shape(apps::load_icon_shape());
     ui.set_density(apps::load_density());
     ui.set_theme(apps::load_theme());
+    ui.set_note_text(apps::load_note().into());
     if let Some(argb) = apps::material_you_accent() {
         ui.set_my_accent(lifted_accent(argb));
     }
@@ -681,7 +712,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let icons = icons.clone();
         let badges = badges.clone();
         let folders = folders.clone();
-        ui.on_search(move |_text| {
+        let contacts_asked: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+        ui.on_search(move |text| {
+            if text.chars().count() >= 2
+                && !contacts_asked.get()
+                && !apps::contacts_permission_granted()
+            {
+                contacts_asked.set(true);
+                apps::request_contacts_permission();
+            }
             if let Some(ui) = weak.upgrade() {
                 apply_filter(&ui, &all, &pinned, &hidden, &icons, &badges, &folders);
             }
@@ -707,6 +746,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     apply_folder_view(&ui, &all, &icons, &badges, folder_name, &packages);
                     ui.set_show_folder(true);
                     ui.set_status("".into());
+                } else if let Some(number) = package.strip_prefix("contact:") {
+                    if let Err(error) = apps::dial_number(number) {
+                        ui.set_status(error.into());
+                    } else {
+                        ui.set_status("".into());
+                    }
                 } else if let Some(action_id) = package.strip_prefix("action:") {
                     if let Err(error) = apps::launch_action(action_id) {
                         ui.set_status(error.into());
@@ -986,6 +1031,100 @@ pub fn run() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        ui.on_open_default_home(move || {
+            if let Some(ui) = weak.upgrade() {
+                if let Err(error) = apps::launch_action("default_home") {
+                    ui.set_status(error.into());
+                } else {
+                    ui.set_status("".into());
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_open_note(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_backup(false);
+                ui.set_show_note(true);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_note(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_note_text(apps::load_note().into());
+                ui.set_show_note(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_save_note(move || {
+            if let Some(ui) = weak.upgrade() {
+                let text = ui.get_note_text().to_string();
+                if let Err(error) = apps::save_note(&text) {
+                    ui.set_status(error.into());
+                } else {
+                    ui.set_status("".into());
+                }
+                ui.set_show_note(false);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let all = all.clone();
+        let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        let recents = recents.clone();
+        let icons = icons.clone();
+        let current_pack = current_pack.clone();
+        let badges = badges.clone();
+        let folders = folders.clone();
+        ui.on_import_nova(move || {
+            if let Some(ui) = weak.upgrade() {
+                match apps::import_nova() {
+                    Ok(message) => {
+                        let (imported_pinned, imported_folders) = apps::load_nova_import();
+                        if !imported_pinned.is_empty() || !imported_folders.is_empty() {
+                            {
+                                let mut set = pinned.borrow_mut();
+                                for package in imported_pinned {
+                                    set.insert(package);
+                                }
+                                let _ = apps::save_pinned(&set);
+                            }
+                            {
+                                let mut list = folders.borrow_mut();
+                                for (name, apps_list) in imported_folders {
+                                    if let Some((_, existing)) =
+                                        list.iter_mut().find(|(existing, _)| *existing == name)
+                                    {
+                                        *existing = apps_list;
+                                    } else {
+                                        list.push((name, apps_list));
+                                    }
+                                }
+                                let _ = apps::save_folders(&list);
+                            }
+                        }
+                        ui.set_backup_message(message.into());
+                        reload(
+                            &ui, &all, &pinned, &hidden, &recents, &icons, &current_pack, &badges,
+                            &folders,
+                        );
+                    }
+                    Err(error) => ui.set_backup_message(error.into()),
+                }
+            }
+        });
+    }
+
     {
         let weak = ui.as_weak();
         let folders = folders.clone();
