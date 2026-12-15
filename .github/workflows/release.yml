@@ -1,22 +1,21 @@
-name: Version bump
+name: Release
 
 on:
   push:
-    branches: [main]
+    tags:
+      - "v*"
 
 permissions:
   contents: write
 
 jobs:
-  bump-and-release:
-    if: "!contains(github.event.head_commit.message, 'chore: bump version') && !contains(github.event.head_commit.message, '[skip ci]')"
+  release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -43,18 +42,14 @@ jobs:
       - name: Install cargo-apk2
         run: cargo install cargo-apk2 --locked
 
-      - name: Bump patch version
-        id: bump
+      - name: Check version matches tag
         run: |
           set -euo pipefail
           VERSION=$(grep -m1 '^version' Cargo.toml | sed -E 's/version *= *"([^"]+)"/\1/')
-          echo "current version: $VERSION"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          PATCH=$((PATCH + 1))
-          NEW="$MAJOR.$MINOR.$PATCH"
-          sed -i -E "s/^version = \"[^\"]+\"/version = \"$NEW\"/" Cargo.toml
-          echo "new=$NEW" >> "$GITHUB_OUTPUT"
-          echo "new version: $NEW"
+          if [ "v$VERSION" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match Cargo.toml version v$VERSION"
+            exit 1
+          fi
 
       - name: Build APKs
         env:
@@ -68,23 +63,11 @@ jobs:
           done
           ls -lh target/release/apk/mandala-*.apk
 
-      - name: Commit, tag and push
-        run: |
-          set -euo pipefail
-          NEW="${{ steps.bump.outputs.new }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Cargo.toml
-          git commit -m "chore: bump version to v${NEW} [skip ci]"
-          git tag "v${NEW}"
-          git push origin HEAD:main
-          git push origin "v${NEW}"
-
       - name: Create release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.bump.outputs.new }}
-          name: v${{ steps.bump.outputs.new }}
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
           files: |
             target/release/apk/mandala-aarch64-linux-android.apk
             target/release/apk/mandala-x86_64-linux-android.apk

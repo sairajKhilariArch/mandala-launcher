@@ -52,8 +52,9 @@ The APK is written to `target/release/apk/mandala.apk`. Install it with:
 
 A GitHub Actions workflow (`.github/workflows/build.yml`) builds both arm64 and
 x86_64 APKs on push, pull request and release, and uploads them as artifacts.
-Another workflow (`.github/workflows/version-bump.yml`) bumps the patch version
-in `Cargo.toml` on every push to `main` and creates a tagged release.
+The version is set manually in `Cargo.toml`. To publish, push a tag that matches
+it (for example `v5.0.17`). `.github/workflows/release.yml` then builds both
+APKs and attaches them to that GitHub release.
 
 ```bash
 adb install -r target/release/apk/mandala.apk
