@@ -79,6 +79,11 @@ mod platform {
         Ok(())
     }
 
+    pub fn lock_screen() -> Result<bool, String> {
+        eprintln!("desktop preview: would lock the screen");
+        Ok(true)
+    }
+
     pub fn settings() -> Result<(), String> {
         eprintln!("desktop preview: would open app settings");
         Ok(())
@@ -96,6 +101,10 @@ mod platform {
 
     pub fn notification_access_enabled() -> bool {
         false
+    }
+
+    pub fn material_you_accent() -> Option<u32> {
+        Some(0xFF8A_B4F8)
     }
 
     pub fn battery_level() -> Option<i32> {
@@ -150,7 +159,7 @@ mod platform {
         if let Some(dir) = data_dir() {
             if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
                 if let Ok(value) = text.trim().parse::<i32>() {
-                    return value.clamp(0, 2);
+                    return value.clamp(0, 3);
                 }
             }
         }
@@ -503,6 +512,51 @@ mod platform {
         })
     }
 
+    pub fn lock_screen() -> Result<bool, String> {
+        with_activity(|env, activity| {
+            let service_class = env
+                .find_class("org/mandala/launcher/MandalaAccessibilityService")
+                .map_err(|error| format!("Lock: {error}"))?;
+            let can_lock = env
+                .call_static_method(&service_class, "canLock", "()Z", &[])
+                .and_then(|value| value.z())
+                .unwrap_or(false);
+            if can_lock {
+                let locked = env
+                    .call_static_method(&service_class, "lockScreen", "()Z", &[])
+                    .and_then(|value| value.z())
+                    .unwrap_or(false);
+                if locked {
+                    return Ok(true);
+                }
+            }
+            let action = env
+                .new_string("android.settings.ACCESSIBILITY_SETTINGS")
+                .map_err(|error| format!("Lock: {error}"))?;
+            let intent_class = env
+                .find_class("android/content/Intent")
+                .map_err(|error| format!("Lock: {error}"))?;
+            let intent = env
+                .new_object(&intent_class, "(Ljava/lang/String;)V", &[JValue::Object(&action)])
+                .map_err(|error| format!("Lock: {error}"))?;
+            let flag: i32 = 0x1000_0000;
+            let _ = env.call_method(
+                &intent,
+                "addFlags",
+                "(I)Landroid/content/Intent;",
+                &[JValue::Int(flag)],
+            );
+            env.call_method(
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                &[JValue::Object(&intent)],
+            )
+            .map_err(|error| format!("Could not open accessibility settings: {error}"))?;
+            Ok(false)
+        })
+    }
+
     pub fn settings() -> Result<(), String> {
         with_activity(|env, activity| {
             let pkg_obj = env
@@ -641,6 +695,100 @@ mod platform {
         .unwrap_or(false)
     }
 
+    pub fn material_you_accent() -> Option<u32> {
+        with_activity(|env, activity| {
+            let service_name = env
+                .new_string("wallpaper")
+                .map_err(|error| format!("Wallpaper: {error}"))?;
+            if let Ok(manager) = env
+                .call_method(
+                    activity,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[JValue::Object(&service_name)],
+                )
+                .and_then(|value| value.l())
+            {
+                if !manager.is_null() {
+                    if let Ok(colors) = env
+                        .call_method(
+                            &manager,
+                            "getWallpaperColors",
+                            "(I)Landroid/app/WallpaperColors;",
+                            &[JValue::Int(1)],
+                        )
+                        .and_then(|value| value.l())
+                    {
+                        if !colors.is_null() {
+                            if let Ok(primary) = env
+                                .call_method(
+                                    &colors,
+                                    "getPrimaryColor",
+                                    "()Landroid/graphics/Color;",
+                                    &[],
+                                )
+                                .and_then(|value| value.l())
+                            {
+                                if !primary.is_null() {
+                                    if let Ok(argb) = env
+                                        .call_method(&primary, "toArgb", "()I", &[])
+                                        .and_then(|value| value.i())
+                                    {
+                                        return Ok(Some((argb as u32) | 0xFF00_0000));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            clear_exception(env);
+            let resources = env
+                .call_method(
+                    activity,
+                    "getResources",
+                    "()Landroid/content/res/Resources;",
+                    &[],
+                )
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Resources: {error}"))?;
+            let res_name = env
+                .new_string("system_accent1_500")
+                .map_err(|error| format!("Color: {error}"))?;
+            let res_type = env
+                .new_string("color")
+                .map_err(|error| format!("Color: {error}"))?;
+            let res_pack = env
+                .new_string("android")
+                .map_err(|error| format!("Color: {error}"))?;
+            let id = env
+                .call_method(
+                    &resources,
+                    "getIdentifier",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+                    &[
+                        JValue::Object(&res_name),
+                        JValue::Object(&res_type),
+                        JValue::Object(&res_pack),
+                    ],
+                )
+                .and_then(|value| value.i())
+                .unwrap_or(0);
+            if id != 0 {
+                if let Ok(color) = env
+                    .call_method(&resources, "getColor", "(I)I", &[JValue::Int(id)])
+                    .and_then(|value| value.i())
+                {
+                    return Ok(Some((color as u32) | 0xFF00_0000));
+                }
+            }
+            clear_exception(env);
+            Ok(None)
+        })
+        .ok()
+        .flatten()
+    }
+
     pub fn battery_level() -> Option<i32> {
         with_activity(|env, activity| {
             let service_name = env
@@ -759,7 +907,7 @@ mod platform {
         if let Some(dir) = data_dir() {
             if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
                 if let Ok(value) = text.trim().parse::<i32>() {
-                    return value.clamp(0, 2);
+                    return value.clamp(0, 3);
                 }
             }
         }
@@ -1472,19 +1620,36 @@ mod platform {
     }
 }
 
-pub use platform::{launch, launch_action, list, settings, open_notifications, open_notification_access, notification_access_enabled, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+pub use platform::{launch, launch_action, lock_screen, list, settings, open_notifications, open_notification_access, notification_access_enabled, material_you_accent, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
 
-/// Read per-package notification counts written by the notification listener.
-pub fn load_badges() -> HashMap<String, i32> {
-    let mut map = HashMap::new();
+/// Latest notification data for one package.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NotifInfo {
+    pub count: i32,
+    pub preview: String,
+}
+
+/// Read notification counts and previews written by the notification listener.
+pub fn load_notifications() -> HashMap<String, NotifInfo> {
+    let mut map: HashMap<String, NotifInfo> = HashMap::new();
     if let Some(dir) = data_dir() {
         if let Ok(contents) = std::fs::read_to_string(dir.join("notif_counts.txt")) {
             for line in contents.lines() {
                 if let Some((package, count)) = line.split_once('=') {
                     if let Ok(value) = count.trim().parse::<i32>() {
                         if value > 0 {
-                            map.insert(package.trim().to_string(), value);
+                            map.entry(package.trim().to_string()).or_default().count = value;
                         }
+                    }
+                }
+            }
+        }
+        if let Ok(contents) = std::fs::read_to_string(dir.join("notif_previews.txt")) {
+            for line in contents.lines() {
+                if let Some((package, preview)) = line.split_once('=') {
+                    let preview = preview.trim();
+                    if !preview.is_empty() {
+                        map.entry(package.trim().to_string()).or_default().preview = preview.to_string();
                     }
                 }
             }

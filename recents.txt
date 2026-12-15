@@ -1,4 +1,6 @@
-com.android.contacts
+com.android.notes
+com.android.weather
+com.android.gallery
 com.android.maps
 com.android.calendar
-com.android.gallery
+com.android.contacts

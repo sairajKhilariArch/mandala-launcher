@@ -11,6 +11,7 @@ export struct AppEntry {
     icon: image,
     has-icon: bool,
     badge: int,
+    preview: string,
     is-folder: bool,
     in-folder: bool,
 }
@@ -93,6 +94,7 @@ component MandalaMark inherits Rectangle {
 export component MainWindow inherits Window {
     in property <[AppEntry]> apps;
     in property <[AppEntry]> recents;
+    in property <[AppEntry]> dock;
     in property <string> clock-text: "00:00";
     in property <string> date-text: "";
     in property <string> status;
@@ -117,7 +119,8 @@ export component MainWindow inherits Window {
     in property <color> text-muted: root.theme == 1 ? #9a978d : #56565f;
     in property <color> error: root.theme == 1 ? #b5544f : #cf8b8b;
     in property <color> overlay: root.theme == 1 ? #f6f4efe6 : #08080af2;
-    in property <color> accent: root.theme == 1 ? #a87d2a : #d8b26a;
+    in property <color> my-accent: #d8b26a;
+    in property <color> accent: root.theme == 3 ? root.my-accent : (root.theme == 1 ? #a87d2a : #d8b26a);
     in property <[IconPackEntry]> icon-packs;
     in property <bool> show-icon-packs: false;
     in property <bool> show-backup: false;
@@ -139,6 +142,7 @@ export component MainWindow inherits Window {
     callback hide-app(package: string);
     callback toggle-hidden();
     callback open-notifications();
+    callback clock-tap();
     callback cycle-shape();
     callback cycle-density();
     callback cycle-theme();
@@ -227,7 +231,7 @@ export component MainWindow inherits Window {
                     border-width: 1px;
                     border-color: root.border-color;
                     Text {
-                        text: "B";
+                        text: "A";
                         color: root.accent;
                         font-size: 12px;
                         font-weight: 700;
@@ -320,8 +324,13 @@ export component MainWindow inherits Window {
                         root.open-notifications();
                     }
                 }
+                clicked => {
+                    if !root.gesture-fired {
+                        root.clock-tap();
+                    }
+                }
                 pointer-event(event) => {
-                    if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                    if event.kind == PointerEventKind.down {
                         root.gesture-fired = false;
                     }
                 }
@@ -590,15 +599,34 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            Text {
+                            if app.is-header: Text {
                                 text: app.label;
-                                color: app.is-header ? #d8b26a : root.text-label;
-                                font-size: app.is-header ? 11px : (root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px));
-                                font-weight: app.is-header ? 600 : 400;
-                                letter-spacing: app.is-header ? 2px : 0px;
+                                color: root.accent;
+                                font-size: 11px;
+                                font-weight: 600;
+                                letter-spacing: 2px;
                                 horizontal-stretch: 1;
                                 vertical-alignment: center;
                                 overflow: elide;
+                            }
+                            if !app.is-header: VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                alignment: center;
+                                Text {
+                                    text: app.label;
+                                    color: root.text-label;
+                                    font-size: root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px);
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                if app.preview != "": Text {
+                                    text: app.preview;
+                                    color: root.text-secondary;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
                             }
                             if !app.is-header && !app.is-folder: Rectangle {
                                 width: 30px;
@@ -666,6 +694,80 @@ export component MainWindow inherits Window {
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 wrap: word-wrap;
+            }
+        }
+
+        // Dock
+        if root.dock.length > 0: HorizontalLayout {
+            height: 82px;
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 8px;
+            spacing: 10px;
+            alignment: center;
+            for app in root.dock: Rectangle {
+                width: 58px;
+                height: 72px;
+                border-radius: 16px;
+                background: dock-touch.pressed ? root.card-pressed : transparent;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        background: transparent;
+                        if app.has-icon: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: app.icon;
+                            image-fit: contain;
+                        }
+                        if !app.has-icon: Rectangle {
+                            width: parent.width;
+                            height: parent.height;
+                            border-radius: root.icon-shape == 1 ? 19px : (root.icon-shape == 2 ? 14px : 12px);
+                            background: app.tint;
+                            Text {
+                                text: app.letter;
+                                color: #0b0b0e;
+                                font-size: 16px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if app.badge > 0: Rectangle {
+                            x: parent.width - self.width + 4px;
+                            y: -4px;
+                            width: app.badge > 9 ? 20px : 16px;
+                            height: 16px;
+                            border-radius: 8px;
+                            background: #d8574f;
+                            Text {
+                                text: app.badge > 99 ? "99+" : "\{app.badge}";
+                                color: #ffffff;
+                                font-size: 8px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: app.label;
+                        color: root.text-label;
+                        font-size: 9px;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                dock-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.launch(app.package-id);
+                    }
+                }
             }
         }
 
@@ -792,8 +894,8 @@ export component MainWindow inherits Window {
         }
     }
 
-        // Backup overlay
-        if root.show-backup: Rectangle {
+        // Folder content overlay
+        if root.show-folder: Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width;
@@ -802,9 +904,9 @@ export component MainWindow inherits Window {
 
             Rectangle {
                 x: 28px;
-                y: 200px;
+                y: 120px;
                 width: parent.width - 56px;
-                height: 260px;
+                height: parent.height - 240px;
                 border-radius: 22px;
                 background: root.panel;
                 border-width: 1px;
@@ -812,15 +914,434 @@ export component MainWindow inherits Window {
 
                 VerticalLayout {
                     padding: 18px;
-                    spacing: 14px;
+                    spacing: 12px;
 
                     HorizontalLayout {
                         Text {
-                            text: "BACKUP";
+                            text: root.folder-name;
+                            color: root.accent;
+                            font-size: 14px;
+                            font-weight: 600;
+                            letter-spacing: 1px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: folder-close-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            folder-close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-folder();
+                                }
+                            }
+                        }
+                    }
+
+                    if root.folder-apps.length == 0: Text {
+                        text: "No apps in this folder.";
+                        color: root.text-muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for app in root.folder-apps: Rectangle {
+                                height: 54px;
+                                border-radius: 14px;
+                                background: folder-app-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 32px;
+                                        height: 32px;
+                                        background: transparent;
+                                        if app.has-icon: Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: app.icon;
+                                            image-fit: contain;
+                                        }
+                                        if !app.has-icon: Rectangle {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            border-radius: 10px;
+                                            background: app.tint;
+                                            Text {
+                                                text: app.letter;
+                                                color: #0b0b0e;
+                                                font-size: 13px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        if app.badge > 0: Rectangle {
+                                            x: parent.width - self.width + 4px;
+                                            y: -4px;
+                                            width: app.badge > 9 ? 20px : 16px;
+                                            height: 16px;
+                                            border-radius: 8px;
+                                            background: #d8574f;
+                                            Text {
+                                                text: app.badge > 99 ? "99+" : "\{app.badge}";
+                                                color: #ffffff;
+                                                font-size: 8px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: app.label;
+                                        color: root.text-label;
+                                        font-size: 14px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                folder-app-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.launch(app.package-id);
+                                        root.close-folder();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Folders manager overlay
+        if root.show-folders: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: root.overlay;
+
+            Rectangle {
+                x: 24px;
+                y: 100px;
+                width: parent.width - 48px;
+                height: parent.height - 200px;
+                border-radius: 22px;
+                background: root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: root.editing-folder == "" ? "FOLDERS" : "EDIT FOLDER";
                             color: root.accent;
                             font-size: 11px;
                             font-weight: 600;
                             letter-spacing: 3px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        if root.editing-folder == "": Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: folders-close-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            folders-close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-folders();
+                                }
+                            }
+                        }
+                        if root.editing-folder != "": Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: folder-done-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "DONE";
+                                color: root.accent;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            folder-done-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-folder-editor();
+                                }
+                            }
+                        }
+                    }
+
+                    if root.editing-folder == "": VerticalLayout {
+                        spacing: 10px;
+                        if root.folder-list.length == 0: Text {
+                            text: "No folders yet. Create one below.";
+                            color: root.text-muted;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 8px;
+                                for folder in root.folder-list: Rectangle {
+                                    height: 50px;
+                                    border-radius: 14px;
+                                    background: root.card;
+                                    border-width: 1px;
+                                    border-color: root.border-color;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 32px;
+                                            background: transparent;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Text {
+                                                    text: folder.name;
+                                                    color: root.text-label;
+                                                    font-size: 14px;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: "\{folder.count}";
+                                                    color: root.text-secondary;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                Text {
+                                                    text: "›";
+                                                    color: root.text-muted;
+                                                    font-size: 18px;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            folder-row-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.edit-folder(folder.name);
+                                                }
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: 32px;
+                                            height: 32px;
+                                            border-radius: 16px;
+                                            background: folder-del-touch.pressed ? root.card-pressed : transparent;
+                                            Text {
+                                                text: "×";
+                                                color: root.text-secondary;
+                                                font-size: 16px;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            folder-del-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.delete-folder(folder.name);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                height: 42px;
+                                horizontal-stretch: 1;
+                                border-radius: 14px;
+                                background: root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                TextInput {
+                                    x: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height;
+                                    text <=> root.new-folder-name;
+                                    color: root.text-primary;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                                if root.new-folder-name == "": Text {
+                                    x: 12px;
+                                    height: parent.height;
+                                    text: "New folder name";
+                                    color: root.text-muted;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                width: 80px;
+                                height: 42px;
+                                border-radius: 14px;
+                                background: folder-create-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                Text {
+                                    text: "CREATE";
+                                    color: root.accent;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    letter-spacing: 1px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                folder-create-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.create-folder(root.new-folder-name);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.editing-folder != "": ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for app in root.folder-editor: Rectangle {
+                                height: 50px;
+                                border-radius: 14px;
+                                background: editor-app-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 30px;
+                                        height: 30px;
+                                        background: transparent;
+                                        if app.has-icon: Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: app.icon;
+                                            image-fit: contain;
+                                        }
+                                        if !app.has-icon: Rectangle {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            border-radius: 9px;
+                                            background: app.tint;
+                                            Text {
+                                                text: app.letter;
+                                                color: #0b0b0e;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: app.label;
+                                        color: root.text-label;
+                                        font-size: 13px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: app.in-folder ? "✓" : "○";
+                                        color: app.in-folder ? root.accent : root.text-muted;
+                                        font-size: 17px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                editor-app-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.toggle-folder-app(app.package-id);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Advanced settings overlay
+        if root.show-backup: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: root.overlay;
+
+            Rectangle {
+                x: 24px;
+                y: 90px;
+                width: parent.width - 48px;
+                height: parent.height - 180px;
+                border-radius: 22px;
+                background: root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "ADVANCED SETTINGS";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 2px;
                             horizontal-stretch: 1;
                             vertical-alignment: center;
                         }
@@ -846,90 +1367,274 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Text {
-                        text: "Save or load pinned, hidden, recent apps, theme, layout and icon pack.";
-                        color: root.text-secondary;
-                        font-size: 12px;
-                        wrap: word-wrap;
-                    }
-
-                    Text {
-                        text: root.backup-message;
-                        color: root.text-label;
-                        font-size: 12px;
-                        wrap: word-wrap;
+                    ScrollView {
                         vertical-stretch: 1;
-                    }
+                        VerticalLayout {
+                            spacing: 8px;
 
-                    Rectangle {
-                        height: 40px;
-                        border-radius: 14px;
-                        background: folders-tools-touch.pressed ? root.card-pressed : root.card;
-                        border-width: 1px;
-                        border-color: root.border-color;
-                        Text {
-                            text: "MANAGE FOLDERS";
-                            color: root.accent;
-                            font-size: 11px;
-                            font-weight: 600;
-                            letter-spacing: 1px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        folders-tools-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.open-folders();
-                            }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Rectangle {
-                            height: 42px;
-                            horizontal-stretch: 1;
-                            border-radius: 14px;
-                            background: export-touch.pressed ? root.card-pressed : root.card;
-                            border-width: 1px;
-                            border-color: root.border-color;
-                            Text {
-                                text: "EXPORT";
-                                color: root.accent;
-                                font-size: 11px;
-                                font-weight: 600;
-                                letter-spacing: 1px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            export-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.export-backup();
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: theme-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "THEME";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.theme == 0 ? "DARK" : (root.theme == 1 ? "LIGHT" : (root.theme == 2 ? "AMOLED" : "MATERIAL YOU"));
+                                        color: root.text-label;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                theme-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.cycle-theme();
+                                    }
                                 }
                             }
-                        }
-                        Rectangle {
-                            height: 42px;
-                            horizontal-stretch: 1;
-                            border-radius: 14px;
-                            background: import-touch.pressed ? root.card-pressed : root.card;
-                            border-width: 1px;
-                            border-color: root.border-color;
-                            Text {
-                                text: "IMPORT";
-                                color: root.accent;
-                                font-size: 11px;
-                                font-weight: 600;
-                                letter-spacing: 1px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            import-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.import-backup();
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: shape-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "ICON SHAPE";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.icon-shape == 0 ? "ROUNDED" : (root.icon-shape == 1 ? "CIRCLE" : "SQUIRCLE");
+                                        color: root.text-label;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
                                 }
+                                shape-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.cycle-shape();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: layout-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "LAYOUT";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.density == 0 ? "COMPACT" : (root.density == 1 ? "NORMAL" : "SPACIOUS");
+                                        color: root.text-label;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                layout-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.cycle-density();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: folders-tools-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "ICON PACKS";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                folders-tools-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-icon-packs();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: notif-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "NOTIFICATION ACCESS";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                notif-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-notification-access();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: folders-row-touch.pressed ? root.card-pressed : root.card;
+                                border-width: 1px;
+                                border-color: root.border-color;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: "MANAGE FOLDERS";
+                                        color: root.text-secondary;
+                                        font-size: 10px;
+                                        letter-spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "›";
+                                        color: root.text-muted;
+                                        font-size: 18px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                folders-row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.open-folders();
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "BACKUP & RESTORE";
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 2px;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Rectangle {
+                                    height: 42px;
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: export-touch.pressed ? root.card-pressed : root.card;
+                                    border-width: 1px;
+                                    border-color: root.border-color;
+                                    Text {
+                                        text: "EXPORT";
+                                        color: root.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        letter-spacing: 1px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    export-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.export-backup();
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 42px;
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: import-touch.pressed ? root.card-pressed : root.card;
+                                    border-width: 1px;
+                                    border-color: root.border-color;
+                                    Text {
+                                        text: "IMPORT";
+                                        color: root.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        letter-spacing: 1px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    import-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.import-backup();
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.backup-message != "": Text {
+                                text: root.backup-message;
+                                color: root.text-label;
+                                font-size: 11px;
+                                wrap: word-wrap;
                             }
                         }
                     }
