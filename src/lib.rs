@@ -288,6 +288,91 @@ fn start_clock(ui: &MainWindow) -> slint::Timer {
     timer
 }
 
+fn export_backup(
+    ui: &MainWindow,
+    pinned: &Rc<RefCell<HashSet<String>>>,
+    hidden: &Rc<RefCell<HashSet<String>>>,
+    recents: &Rc<RefCell<Vec<String>>>,
+    current_pack: &Rc<RefCell<String>>,
+) -> Result<String, String> {
+    let Some(path) = apps::backup_file() else {
+        return Err("Backup storage is not available.".into());
+    };
+    let mut out = String::new();
+    out.push_str(&format!("shape={}\n", ui.get_icon_shape()));
+    out.push_str(&format!("density={}\n", ui.get_density()));
+    out.push_str(&format!("theme={}\n", ui.get_theme()));
+    out.push_str(&format!("icon_pack={}\n", current_pack.borrow()));
+    for package in pinned.borrow().iter() {
+        out.push_str(&format!("pinned={package}\n"));
+    }
+    for package in hidden.borrow().iter() {
+        out.push_str(&format!("hidden={package}\n"));
+    }
+    for package in recents.borrow().iter() {
+        out.push_str(&format!("recents={package}\n"));
+    }
+    std::fs::write(&path, out).map_err(|error| format!("Backup failed: {error}"))?;
+    Ok(format!("Saved to {}", path.display()))
+}
+
+fn import_backup(
+    ui: &MainWindow,
+    pinned: &Rc<RefCell<HashSet<String>>>,
+    hidden: &Rc<RefCell<HashSet<String>>>,
+    recents: &Rc<RefCell<Vec<String>>>,
+    current_pack: &Rc<RefCell<String>>,
+) -> Result<String, String> {
+    let Some(path) = apps::backup_file() else {
+        return Err("Backup storage is not available.".into());
+    };
+    let contents =
+        std::fs::read_to_string(&path).map_err(|_| "No backup file found.".to_string())?;
+    let mut pinned_set = HashSet::new();
+    let mut hidden_set = HashSet::new();
+    let mut recents_list = Vec::new();
+    let mut shape = ui.get_icon_shape();
+    let mut density = ui.get_density();
+    let mut theme = ui.get_theme();
+    let mut pack = current_pack.borrow().clone();
+    for line in contents.lines() {
+        let line = line.trim();
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        match key {
+            "shape" => shape = value.parse::<i32>().unwrap_or(shape).clamp(0, 2),
+            "density" => density = value.parse::<i32>().unwrap_or(density).clamp(0, 2),
+            "theme" => theme = value.parse::<i32>().unwrap_or(theme).clamp(0, 2),
+            "icon_pack" => pack = value.to_string(),
+            "pinned" if !value.is_empty() => {
+                pinned_set.insert(value.to_string());
+            }
+            "hidden" if !value.is_empty() => {
+                hidden_set.insert(value.to_string());
+            }
+            "recents" if !value.is_empty() => recents_list.push(value.to_string()),
+            _ => {}
+        }
+    }
+    recents_list.truncate(6);
+    *pinned.borrow_mut() = pinned_set;
+    *hidden.borrow_mut() = hidden_set;
+    *recents.borrow_mut() = recents_list;
+    *current_pack.borrow_mut() = pack;
+    let _ = apps::save_pinned(&pinned.borrow());
+    let _ = apps::save_hidden(&hidden.borrow());
+    let _ = apps::save_recents(&recents.borrow());
+    let _ = apps::save_icon_shape(shape);
+    let _ = apps::save_density(density);
+    let _ = apps::save_theme(theme);
+    let _ = apps::save_icon_pack(&current_pack.borrow());
+    ui.set_icon_shape(shape);
+    ui.set_density(density);
+    ui.set_theme(theme);
+    Ok(format!("Loaded from {}", path.display()))
+}
+
 /// Build the window, wire the callbacks and run the UI loop.
 pub fn run() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
@@ -302,6 +387,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let icons: Rc<RefCell<HashMap<String, slint::Image>>> =
         Rc::new(RefCell::new(HashMap::new()));
     ui.set_icon_shape(apps::load_icon_shape());
+    ui.set_density(apps::load_density());
+    ui.set_theme(apps::load_theme());
 
     {
         let weak = ui.as_weak();
@@ -453,6 +540,28 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     {
         let weak = ui.as_weak();
+        ui.on_cycle_density(move || {
+            if let Some(ui) = weak.upgrade() {
+                let next = (ui.get_density() + 1) % 3;
+                ui.set_density(next);
+                let _ = apps::save_density(next);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_cycle_theme(move || {
+            if let Some(ui) = weak.upgrade() {
+                let next = (ui.get_theme() + 1) % 3;
+                ui.set_theme(next);
+                let _ = apps::save_theme(next);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
         let current_pack = current_pack.clone();
         ui.on_open_icon_packs(move || {
             if let Some(ui) = weak.upgrade() {
@@ -484,6 +593,60 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 *current_pack.borrow_mut() = package;
                 ui.set_show_icon_packs(false);
                 reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_open_backup(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_backup_message("".into());
+                ui.set_show_backup(true);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_backup(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_backup(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        let recents = recents.clone();
+        let current_pack = current_pack.clone();
+        ui.on_export_backup(move || {
+            if let Some(ui) = weak.upgrade() {
+                let message = match export_backup(&ui, &pinned, &hidden, &recents, &current_pack) {
+                    Ok(text) => text,
+                    Err(error) => error,
+                };
+                ui.set_backup_message(message.into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let all = all.clone();
+        let pinned = pinned.clone();
+        let hidden = hidden.clone();
+        let recents = recents.clone();
+        let icons = icons.clone();
+        let current_pack = current_pack.clone();
+        ui.on_import_backup(move || {
+            if let Some(ui) = weak.upgrade() {
+                match import_backup(&ui, &pinned, &hidden, &recents, &current_pack) {
+                    Ok(message) => {
+                        ui.set_backup_message(message.into());
+                        reload(&ui, &all, &pinned, &hidden, &recents, &icons, &current_pack);
+                    }
+                    Err(error) => ui.set_backup_message(error.into()),
+                }
             }
         });
     }

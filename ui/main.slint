@@ -19,6 +19,7 @@ export struct IconPackEntry {
 }
 
 component MandalaMark inherits Rectangle {
+    in property <color> accent: #d8b26a;
     width: 88px;
     height: 88px;
     background: transparent;
@@ -45,7 +46,7 @@ component MandalaMark inherits Rectangle {
         width: 18px;
         height: 18px;
         border-radius: 9px;
-        background: #d8b26a;
+        background: accent;
     }
     Rectangle {
         x: 43px;
@@ -53,7 +54,7 @@ component MandalaMark inherits Rectangle {
         width: 2px;
         height: 10px;
         border-radius: 1px;
-        background: #d8b26a;
+        background: accent;
     }
     Rectangle {
         x: 43px;
@@ -61,7 +62,7 @@ component MandalaMark inherits Rectangle {
         width: 2px;
         height: 10px;
         border-radius: 1px;
-        background: #d8b26a;
+        background: accent;
     }
     Rectangle {
         x: 2px;
@@ -69,7 +70,7 @@ component MandalaMark inherits Rectangle {
         width: 10px;
         height: 2px;
         border-radius: 1px;
-        background: #d8b26a;
+        background: accent;
     }
     Rectangle {
         x: 76px;
@@ -77,7 +78,7 @@ component MandalaMark inherits Rectangle {
         width: 10px;
         height: 2px;
         border-radius: 1px;
-        background: #d8b26a;
+        background: accent;
     }
 }
 
@@ -94,8 +95,25 @@ export component MainWindow inherits Window {
     in property <int> battery-level: -1;
     in property <string> storage-free: "";
     in property <int> icon-shape: 0;
+    in property <int> density: 1;
+    in property <int> theme: 0;
+    in property <color> bg-a: root.theme == 1 ? #f6f4ef : (root.theme == 2 ? #000000 : #0c0c11);
+    in property <color> bg-b: root.theme == 1 ? #efede7 : (root.theme == 2 ? #000000 : #08080a);
+    in property <color> card: root.theme == 1 ? #ffffff : (root.theme == 2 ? #0b0b0e : #0f0f14);
+    in property <color> panel: root.theme == 1 ? #ffffff : (root.theme == 2 ? #050507 : #101015);
+    in property <color> card-pressed: root.theme == 1 ? #e6e2d9 : (root.theme == 2 ? #16161c : #1c1c24);
+    in property <color> border-color: root.theme == 1 ? #dedad1 : (root.theme == 2 ? #1e1e24 : #1b1b22);
+    in property <color> text-primary: root.theme == 1 ? #1b1a17 : #f4f1e9;
+    in property <color> text-label: root.theme == 1 ? #262520 : #e8e5ee;
+    in property <color> text-secondary: root.theme == 1 ? #6a6860 : #8a8a96;
+    in property <color> text-muted: root.theme == 1 ? #9a978d : #56565f;
+    in property <color> error: root.theme == 1 ? #b5544f : #cf8b8b;
+    in property <color> overlay: root.theme == 1 ? #f6f4efe6 : #08080af2;
+    in property <color> accent: root.theme == 1 ? #a87d2a : #d8b26a;
     in property <[IconPackEntry]> icon-packs;
     in property <bool> show-icon-packs: false;
+    in property <bool> show-backup: false;
+    in property <string> backup-message: "";
     in-out property <bool> gesture-fired: false;
     callback launch(package: string);
     callback refresh();
@@ -106,14 +124,20 @@ export component MainWindow inherits Window {
     callback toggle-hidden();
     callback open-notifications();
     callback cycle-shape();
+    callback cycle-density();
+    callback cycle-theme();
     callback open-icon-packs();
     callback close-icon-packs();
     callback select-icon-pack(package: string);
+    callback open-backup();
+    callback close-backup();
+    callback export-backup();
+    callback import-backup();
 
     title: "Mandala";
     preferred-width: 400px;
     preferred-height: 860px;
-    background: @linear-gradient(180deg, #0c0c11 0%, #08080a 55%, #08080a 100%);
+    background: @linear-gradient(180deg, root.bg-a 0%, root.bg-b 55%, root.bg-b 100%);
 
     Rectangle {
         x: 0px;
@@ -133,17 +157,17 @@ export component MainWindow inherits Window {
             alignment: space-between;
             Text {
                 text: "MANDALA";
-                color: #d8b26a;
+                color: root.accent;
                 font-size: 11px;
                 font-weight: 600;
                 letter-spacing: 4px;
                 vertical-alignment: center;
             }
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 8px;
                 Text {
                     text: root.apps.length == 1 ? "1 APP" : "\{root.apps.length} APPS";
-                    color: #56565f;
+                    color: root.text-muted;
                     font-size: 10px;
                     letter-spacing: 2px;
                     vertical-alignment: center;
@@ -152,12 +176,56 @@ export component MainWindow inherits Window {
                     width: 40px;
                     height: 40px;
                     border-radius: 20px;
-                    background: settings-touch.pressed ? #1c1c24 : #101015;
+                    background: backup-touch.pressed ? root.card-pressed : root.panel;
                     border-width: 1px;
-                    border-color: #1b1b22;
+                    border-color: root.border-color;
+                    Text {
+                        text: "B";
+                        color: root.accent;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    backup-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-backup();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: theme-touch.pressed ? root.card-pressed : root.panel;
+                    border-width: 1px;
+                    border-color: root.border-color;
+                    Text {
+                        text: "T";
+                        color: root.accent;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    theme-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.cycle-theme();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: settings-touch.pressed ? root.card-pressed : root.panel;
+                    border-width: 1px;
+                    border-color: root.border-color;
                     Text {
                         text: "S";
-                        color: #d8b26a;
+                        color: root.accent;
                         font-size: 12px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -180,7 +248,7 @@ export component MainWindow inherits Window {
                 x: 28px;
                 y: 16px;
                 text: root.clock-text;
-                color: #f4f1e9;
+                color: root.text-primary;
                 font-size: 66px;
                 font-weight: 200;
                 letter-spacing: -2px;
@@ -189,13 +257,14 @@ export component MainWindow inherits Window {
                 x: 30px;
                 y: 96px;
                 text: root.date-text;
-                color: #8a8a96;
+                color: root.text-secondary;
                 font-size: 12px;
                 letter-spacing: 2px;
             }
             MandalaMark {
                 x: parent.width - 28px - self.width;
                 y: 40px;
+                accent: root.accent;
             }
             clock-touch := TouchArea {
                 moved => {
@@ -222,22 +291,22 @@ export component MainWindow inherits Window {
                 height: 40px;
                 horizontal-stretch: 1;
                 border-radius: 12px;
-                background: #101015;
+                background: root.panel;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
                 HorizontalLayout {
                     padding-left: 12px;
                     spacing: 8px;
                     Text {
                         text: "BAT";
-                        color: #56565f;
+                        color: root.text-muted;
                         font-size: 10px;
                         letter-spacing: 2px;
                         vertical-alignment: center;
                     }
                     Text {
                         text: "\{root.battery-level}%";
-                        color: #d8b26a;
+                        color: root.accent;
                         font-size: 15px;
                         font-weight: 600;
                         vertical-alignment: center;
@@ -248,15 +317,15 @@ export component MainWindow inherits Window {
                 height: 40px;
                 horizontal-stretch: 1;
                 border-radius: 12px;
-                background: #101015;
+                background: root.panel;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
                 HorizontalLayout {
                     padding-left: 12px;
                     spacing: 8px;
                     Text {
                         text: "DISK";
-                        color: #56565f;
+                        color: root.text-muted;
                         font-size: 10px;
                         letter-spacing: 2px;
                         vertical-alignment: center;
@@ -280,16 +349,16 @@ export component MainWindow inherits Window {
             Rectangle {
                 height: 44px;
                 border-radius: 14px;
-                background: #101015;
+                background: root.panel;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
 
                 TextInput {
                     x: 16px;
                     width: parent.width - 32px;
                     height: parent.height;
                     text <=> root.query;
-                    color: #ece9f1;
+                    color: root.text-primary;
                     font-size: 14px;
                     vertical-alignment: center;
                     edited => {
@@ -301,7 +370,7 @@ export component MainWindow inherits Window {
                     y: 0px;
                     height: parent.height;
                     text: "Search apps";
-                    color: #55555f;
+                    color: root.text-muted;
                     font-size: 14px;
                     vertical-alignment: center;
                 }
@@ -318,7 +387,7 @@ export component MainWindow inherits Window {
                 spacing: 6px;
                 Text {
                     text: "RECENT";
-                    color: #56565f;
+                    color: root.text-muted;
                     font-size: 10px;
                     letter-spacing: 2px;
                 }
@@ -330,9 +399,9 @@ export component MainWindow inherits Window {
                             width: 128px;
                             height: 40px;
                             border-radius: 12px;
-                            background: recent-touch.pressed ? #1c1c24 : #0f0f14;
+                            background: recent-touch.pressed ? root.card-pressed : root.card;
                             border-width: 1px;
-                            border-color: #1b1b22;
+                            border-color: root.border-color;
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
@@ -359,7 +428,7 @@ export component MainWindow inherits Window {
                                 }
                                 Text {
                                     text: app.label;
-                                    color: #e8e5ee;
+                                    color: root.text-label;
                                     font-size: 12px;
                                     horizontal-stretch: 1;
                                     vertical-alignment: center;
@@ -390,16 +459,16 @@ export component MainWindow inherits Window {
                 height: parent.height;
 
                 VerticalLayout {
-                    padding-left: 28px;
-                    padding-right: 28px;
+                    padding-left: root.density == 0 ? 16px : (root.density == 2 ? 36px : 28px);
+                    padding-right: root.density == 0 ? 16px : (root.density == 2 ? 36px : 28px);
                     padding-top: 4px;
                     padding-bottom: 20px;
-                    spacing: 8px;
+                    spacing: root.density == 0 ? 4px : (root.density == 2 ? 12px : 8px);
 
                     for app in root.apps: Rectangle {
-                        height: app.is-header ? 28px : 60px;
+                        height: app.is-header ? 28px : (root.density == 0 ? 50px : (root.density == 2 ? 70px : 60px));
                         border-radius: 17px;
-                        background: app.is-header ? transparent : (touch.pressed ? #1c1c24 : #0f0f14);
+                        background: app.is-header ? transparent : (touch.pressed ? root.card-pressed : root.card);
 
                         HorizontalLayout {
                             padding-left: 12px;
@@ -407,20 +476,20 @@ export component MainWindow inherits Window {
                             spacing: 14px;
 
                             if !app.is-header && app.has-icon: Image {
-                                width: 36px;
-                                height: 36px;
+                                width: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
+                                height: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
                                 source: app.icon;
                                 image-fit: contain;
                             }
                             if !app.is-header && !app.has-icon: Rectangle {
-                                width: 36px;
-                                height: 36px;
-                                border-radius: root.icon-shape == 1 ? 18px : (root.icon-shape == 2 ? 13px : 11px);
+                                width: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
+                                height: root.density == 0 ? 30px : (root.density == 2 ? 42px : 36px);
+                                border-radius: root.icon-shape == 1 ? (root.density == 0 ? 15px : (root.density == 2 ? 21px : 18px)) : (root.icon-shape == 2 ? (root.density == 0 ? 11px : (root.density == 2 ? 15px : 13px)) : (root.density == 0 ? 9px : (root.density == 2 ? 13px : 11px)));
                                 background: app.tint;
                                 Text {
                                     text: app.letter;
                                     color: #0b0b0e;
-                                    font-size: 15px;
+                                    font-size: root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px);
                                     font-weight: 700;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -428,8 +497,8 @@ export component MainWindow inherits Window {
                             }
                             Text {
                                 text: app.label;
-                                color: app.is-header ? #d8b26a : #e8e5ee;
-                                font-size: app.is-header ? 11px : 15px;
+                                color: app.is-header ? #d8b26a : root.text-label;
+                                font-size: app.is-header ? 11px : (root.density == 0 ? 13px : (root.density == 2 ? 17px : 15px));
                                 font-weight: app.is-header ? 600 : 400;
                                 letter-spacing: app.is-header ? 2px : 0px;
                                 horizontal-stretch: 1;
@@ -440,10 +509,10 @@ export component MainWindow inherits Window {
                                 width: 30px;
                                 height: 30px;
                                 border-radius: 15px;
-                                background: pin-touch.pressed ? #1c1c24 : transparent;
+                                background: pin-touch.pressed ? root.card-pressed : transparent;
                                 Text {
                                     text: app.pinned ? "★" : "☆";
-                                    color: app.pinned ? #d8b26a : #4b4b56;
+                                    color: app.pinned ? #d8b26a : root.text-muted;
                                     font-size: 16px;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -459,10 +528,10 @@ export component MainWindow inherits Window {
                                 width: 30px;
                                 height: 30px;
                                 border-radius: 15px;
-                                background: hide-touch.pressed ? #1c1c24 : transparent;
+                                background: hide-touch.pressed ? root.card-pressed : transparent;
                                 Text {
                                     text: app.hidden ? "⊘" : "⊘";
-                                    color: #4b4b56;
+                                    color: root.text-muted;
                                     font-size: 14px;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -476,7 +545,7 @@ export component MainWindow inherits Window {
                             }
                             if !app.is-header: Text {
                                 text: "›";
-                                color: #4b4b56;
+                                color: root.text-muted;
                                 font-size: 18px;
                                 vertical-alignment: center;
                             }
@@ -497,7 +566,7 @@ export component MainWindow inherits Window {
 
             if root.apps.length == 0: Text {
                 text: root.empty-text;
-                color: #6d6d78;
+                color: root.text-muted;
                 font-size: 13px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -507,28 +576,28 @@ export component MainWindow inherits Window {
 
         // Footer
         HorizontalLayout {
-            padding-left: 28px;
-            padding-right: 28px;
+            padding-left: 20px;
+            padding-right: 20px;
             padding-top: 6px;
             alignment: space-between;
             Text {
                 text: root.status;
-                color: #cf8b8b;
+                color: root.error;
                 font-size: 11px;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
             }
             if root.hidden-count > 0: Rectangle {
-                width: 96px;
+                width: 84px;
                 height: 32px;
                 border-radius: 16px;
-                background: hidden-touch.pressed ? #1c1c24 : transparent;
+                background: hidden-touch.pressed ? root.card-pressed : transparent;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
                 Text {
                     text: root.show-hidden ? "HIDE LIST" : "HIDDEN (\{root.hidden-count})";
-                    color: #8a8a96;
+                    color: root.text-secondary;
                     font-size: 10px;
                     letter-spacing: 1px;
                     horizontal-alignment: center;
@@ -542,15 +611,37 @@ export component MainWindow inherits Window {
                 }
             }
             Rectangle {
-                width: 62px;
+                width: 54px;
                 height: 32px;
                 border-radius: 16px;
-                background: icons-touch.pressed ? #1c1c24 : transparent;
+                background: view-touch.pressed ? root.card-pressed : transparent;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
+                Text {
+                    text: "VIEW";
+                    color: root.text-secondary;
+                    font-size: 10px;
+                    letter-spacing: 1px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                view-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.cycle-density();
+                    }
+                }
+            }
+            Rectangle {
+                width: 54px;
+                height: 32px;
+                border-radius: 16px;
+                background: icons-touch.pressed ? root.card-pressed : transparent;
+                border-width: 1px;
+                border-color: root.border-color;
                 Text {
                     text: "ICONS";
-                    color: #8a8a96;
+                    color: root.text-secondary;
                     font-size: 10px;
                     letter-spacing: 1px;
                     horizontal-alignment: center;
@@ -564,15 +655,15 @@ export component MainWindow inherits Window {
                 }
             }
             Rectangle {
-                width: 62px;
+                width: 58px;
                 height: 32px;
                 border-radius: 16px;
-                background: shape-touch.pressed ? #1c1c24 : transparent;
+                background: shape-touch.pressed ? root.card-pressed : transparent;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
                 Text {
                     text: "SHAPE";
-                    color: #8a8a96;
+                    color: root.text-secondary;
                     font-size: 10px;
                     letter-spacing: 1px;
                     horizontal-alignment: center;
@@ -589,12 +680,12 @@ export component MainWindow inherits Window {
                 width: 72px;
                 height: 32px;
                 border-radius: 16px;
-                background: refresh-touch.pressed ? #1c1c24 : transparent;
+                background: refresh-touch.pressed ? root.card-pressed : transparent;
                 Path {
                     width: 22px;
                     height: 22px;
                     commands: "M 17.65 6.35 C 16.2 4.9 14.21 4 12 4 c -4.42 0 -7.99 3.58 -7.99 8 s 3.57 8 7.99 8 c 3.73 0 6.84 -2.55 7.73 -6 h -2.08 c -0.82 2.33 -3.04 4 -5.65 4 c -3.31 0 -6 -2.69 -6 -6 s 2.69 -6 6 -6 c 1.66 0 3.14 0.69 4.22 1.78 L 13 11 h 7 V 4 l -2.35 2.35 z";
-                    fill: #d8b26a;
+                    fill: root.accent;
                 }
                 refresh-touch := TouchArea {
                     mouse-cursor: pointer;
@@ -606,32 +697,32 @@ export component MainWindow inherits Window {
         }
     }
 
-        // Icon pack picker overlay
-        if root.show-icon-packs: Rectangle {
+        // Backup overlay
+        if root.show-backup: Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width;
             height: parent.height;
-            background: #08080af2;
+            background: root.overlay;
 
             Rectangle {
                 x: 28px;
-                y: 110px;
+                y: 200px;
                 width: parent.width - 56px;
-                height: parent.height - 220px;
+                height: 260px;
                 border-radius: 22px;
-                background: #101015;
+                background: root.panel;
                 border-width: 1px;
-                border-color: #1b1b22;
+                border-color: root.border-color;
 
                 VerticalLayout {
                     padding: 18px;
-                    spacing: 12px;
+                    spacing: 14px;
 
                     HorizontalLayout {
                         Text {
-                            text: "ICON PACK";
-                            color: #d8b26a;
+                            text: "BACKUP";
+                            color: root.accent;
                             font-size: 11px;
                             font-weight: 600;
                             letter-spacing: 3px;
@@ -642,10 +733,132 @@ export component MainWindow inherits Window {
                             width: 64px;
                             height: 30px;
                             border-radius: 15px;
-                            background: close-touch.pressed ? #1c1c24 : transparent;
+                            background: backup-close-touch.pressed ? root.card-pressed : transparent;
                             Text {
                                 text: "CLOSE";
-                                color: #8a8a96;
+                                color: root.text-secondary;
+                                font-size: 10px;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            backup-close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.close-backup();
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Save or load pinned, hidden, recent apps, theme, layout and icon pack.";
+                        color: root.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: root.backup-message;
+                        color: root.text-label;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        vertical-stretch: 1;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            height: 42px;
+                            horizontal-stretch: 1;
+                            border-radius: 14px;
+                            background: export-touch.pressed ? root.card-pressed : root.card;
+                            border-width: 1px;
+                            border-color: root.border-color;
+                            Text {
+                                text: "EXPORT";
+                                color: root.accent;
+                                font-size: 11px;
+                                font-weight: 600;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            export-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.export-backup();
+                                }
+                            }
+                        }
+                        Rectangle {
+                            height: 42px;
+                            horizontal-stretch: 1;
+                            border-radius: 14px;
+                            background: import-touch.pressed ? root.card-pressed : root.card;
+                            border-width: 1px;
+                            border-color: root.border-color;
+                            Text {
+                                text: "IMPORT";
+                                color: root.accent;
+                                font-size: 11px;
+                                font-weight: 600;
+                                letter-spacing: 1px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            import-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.import-backup();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Icon pack picker overlay
+        if root.show-icon-packs: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: root.overlay;
+
+            Rectangle {
+                x: 28px;
+                y: 110px;
+                width: parent.width - 56px;
+                height: parent.height - 220px;
+                border-radius: 22px;
+                background: root.panel;
+                border-width: 1px;
+                border-color: root.border-color;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "ICON PACK";
+                            color: root.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            letter-spacing: 3px;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 64px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: close-touch.pressed ? root.card-pressed : transparent;
+                            Text {
+                                text: "CLOSE";
+                                color: root.text-secondary;
                                 font-size: 10px;
                                 letter-spacing: 1px;
                                 horizontal-alignment: center;
@@ -667,16 +880,16 @@ export component MainWindow inherits Window {
                             for pack in root.icon-packs: Rectangle {
                                 height: 48px;
                                 border-radius: 14px;
-                                background: pack-touch.pressed ? #1c1c24 : (pack.selected ? #1a1712 : #0f0f14);
+                                background: pack-touch.pressed ? root.card-pressed : (pack.selected ? root.card-pressed : root.card);
                                 border-width: 1px;
-                                border-color: pack.selected ? #4a3e2c : #1b1b22;
+                                border-color: pack.selected ? #4a3e2c : root.border-color;
                                 HorizontalLayout {
                                     padding-left: 14px;
                                     padding-right: 14px;
                                     spacing: 10px;
                                     Text {
                                         text: pack.label;
-                                        color: pack.selected ? #f4f1e9 : #c9c6d0;
+                                        color: pack.selected ? root.text-primary : root.text-label;
                                         font-size: 14px;
                                         horizontal-stretch: 1;
                                         vertical-alignment: center;
@@ -684,7 +897,7 @@ export component MainWindow inherits Window {
                                     }
                                     Text {
                                         text: pack.selected ? "✓" : "";
-                                        color: #d8b26a;
+                                        color: root.accent;
                                         font-size: 15px;
                                         vertical-alignment: center;
                                     }

@@ -93,6 +93,46 @@ mod platform {
         Ok(())
     }
 
+    pub fn load_density() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("density.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        1
+    }
+
+    pub fn save_density(density: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("density.txt"), density.to_string())
+                .map_err(|error| format!("Could not save layout: {error}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn load_theme() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        0
+    }
+
+    pub fn save_theme(theme: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("theme.txt"), theme.to_string())
+                .map_err(|error| format!("Could not save theme: {error}"))?;
+        }
+        Ok(())
+    }
+
     pub fn list_icon_packs() -> Vec<IconPack> {
         Vec::new()
     }
@@ -121,6 +161,10 @@ mod platform {
 
     pub fn data_dir() -> Option<std::path::PathBuf> {
         std::env::current_dir().ok()
+    }
+
+    pub fn backup_dir() -> Option<std::path::PathBuf> {
+        data_dir()
     }
 }
 
@@ -560,6 +604,46 @@ mod platform {
             return None;
         }
         Some((package.to_string(), class.to_string()))
+    }
+
+    pub fn load_density() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("density.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        1
+    }
+
+    pub fn save_density(density: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("density.txt"), density.to_string())
+                .map_err(|error| format!("Could not save layout: {error}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn load_theme() -> i32 {
+        if let Some(dir) = data_dir() {
+            if let Ok(text) = std::fs::read_to_string(dir.join("theme.txt")) {
+                if let Ok(value) = text.trim().parse::<i32>() {
+                    return value.clamp(0, 2);
+                }
+            }
+        }
+        0
+    }
+
+    pub fn save_theme(theme: i32) -> Result<(), String> {
+        if let Some(dir) = data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            std::fs::write(dir.join("theme.txt"), theme.to_string())
+                .map_err(|error| format!("Could not save theme: {error}"))?;
+        }
+        Ok(())
     }
 
     pub fn list_icon_packs() -> Vec<IconPack> {
@@ -1204,6 +1288,44 @@ mod platform {
         Ok(())
     }
 
+    pub fn backup_dir() -> Option<std::path::PathBuf> {
+        with_activity(|env, activity| {
+            let null = JObject::null();
+            if let Ok(dir) = env
+                .call_method(
+                    activity,
+                    "getExternalFilesDir",
+                    "(Ljava/lang/String;)Landroid/io/File;",
+                    &[JValue::Object(&null)],
+                )
+                .and_then(|value| value.l())
+            {
+                if !dir.is_null() {
+                    if let Ok(path) = env
+                        .call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                        .and_then(|value| value.l())
+                    {
+                        if let Ok(text) = java_string(env, path) {
+                            return Ok(std::path::PathBuf::from(text));
+                        }
+                    }
+                }
+            }
+            clear_exception(env);
+            let dir = env
+                .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Files dir: {error}"))?;
+            let path = env
+                .call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                .and_then(|value| value.l())
+                .map_err(|error| format!("Files dir: {error}"))?;
+            let text = java_string(env, path)?;
+            Ok(std::path::PathBuf::from(text))
+        })
+        .ok()
+    }
+
     pub fn data_dir() -> Option<std::path::PathBuf> {
         with_activity(|env, activity| {
             let dir = env
@@ -1221,7 +1343,15 @@ mod platform {
     }
 }
 
-pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, data_dir};
+pub use platform::{launch, list, settings, open_notifications, battery_level, storage_free_gb, load_icon_shape, save_icon_shape, list_icon_packs, load_icon_pack, save_icon_pack, pack_icon_paths, load_density, save_density, load_theme, save_theme, backup_dir, data_dir};
+
+/// Path of the settings backup file.
+pub fn backup_file() -> Option<std::path::PathBuf> {
+    backup_dir().map(|dir| {
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join("mandala-backup.txt")
+    })
+}
 
 /// Load the set of pinned package names from disk.
 pub fn load_pinned() -> HashSet<String> {
